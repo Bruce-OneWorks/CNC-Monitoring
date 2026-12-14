@@ -727,10 +727,39 @@ function renderShop(ms, mf) {
     <div class="sk" title="Sum of the running time of all machines"><div class="v">${(run / 3600).toFixed(1)} <small>h</small></div><div class="l">Running hours</div></div>
     <div class="sk"><div class="v">${parts}</div><div class="l">Parts${aborted ? ` · ${aborted} aborted` : ""}</div></div>
     <div class="sk" title="Machines running at this moment"><div class="v">${now} <small>/ ${ms.length}</small></div><div class="l">Running now</div></div>
-    ${weekTile(overview.week)}`;
-  celebrateWeek(overview.week);
+    ${pastWeek() ? pastWeekTile(overview.week, run / 3600, pastWeek()) : weekTile(overview.week)}`;
+  if (!pastWeek()) celebrateWeek(overview.week);
 }
-// this ISO week (Mon-Sun) against the best earlier week - always the current week, whatever period is shown
+// a whole earlier week chosen in the period picker: [year, week], else null (then the tile shows this week)
+function pastWeek() {
+  if (!per || per.k !== "c" || per.u !== "w") return null;
+  const [y, wk] = isoWeek(per.s), w = overview.week;
+  return w && y === w.year && wk === w.week ? null : [y, wk];
+}
+// that week's running hours against the record: the best week before the current one (overview.week.best),
+// unless the current week has beaten it already
+function pastWeekTile(w, hours, [y, wk]) {
+  if (!w) return "";
+  const h = (x) => x.toFixed(x >= 100 ? 0 : 1), b = w.best;
+  const isBest = b && b.year === y && b.week === wk;
+  const yr = (yy) => (yy !== w.year ? " " + yy : "");
+  if (isBest && !w.record) return `<div class="sk wk rec" title="All machines together ran more in week ${wk} than in any other week so far">
+    <div class="v"><span class="trophy">🏆</span> ${h(hours)} <small>h</small></div>
+    <div class="l"><b>Week ${wk}: record week</b></div>
+    <div class="bar"><i style="width:100%"></i></div></div>`;
+  if (isBest) return `<div class="sk wk" title="Week ${wk} was the record until week ${w.week} beat it with ${h(w.hours)} h">
+    <div class="v">🏆 ${h(hours)} <small>h</small></div>
+    <div class="l">Week ${wk}: record until week ${w.week}</div></div>`;
+  const top = w.record ? { year: w.year, week: w.week, hours: w.hours } : b;
+  if (!top || w.weeks_before < 2) return `<div class="sk wk"><div class="v">${h(hours)} <small>h</small></div>
+    <div class="l">Week ${wk} running hours</div></div>`;
+  const pct = top.hours > 0 ? Math.min(100, 100 * hours / top.hours) : 0;
+  return `<div class="sk wk" title="Running hours of all machines together in week ${wk}${yr(y)}. Record: week ${top.week}${yr(top.year)} with ${h(top.hours)} h">
+    <div class="v">${h(hours)} <small>h</small></div>
+    <div class="l">Week ${wk} · record ${h(top.hours)} h (week ${top.week}${yr(top.year)})</div>
+    <div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div></div>`;
+}
+// this ISO week (Mon-Sun) against the best earlier week - shown unless an earlier week is picked
 function weekTile(w) {
   if (!w) return "";
   const h = (x) => x.toFixed(x >= 100 ? 0 : 1);
