@@ -119,6 +119,7 @@ o8_digit_program_numbers = false       # true if the control has 8-digit O-numbe
 # extra_subprogram_patterns = ['^O8\d{3}$']   # machine-specific subs
 # warmup_programs = ['^O?9000$']   # warm-up programs: shown as Warm-up, no part, not machining time
 # operator_alarms = ["PLC 215"]   # these alarms/messages = waiting for operator (whole words, any case)
+# tool_life_margin = 5            # Plan a run: % extra on tool life in minutes (part-count life: never a margin)
 # m00_waiting = true               # an M00/M01 stop = waiting for operator instead of paused (FANUC, MTConnect, Haas)
 # Waiting for a robot or the operator (shown separately on the timeline, never counted in
 # the cycle time). program = regex on the program name (main or the sub/macro running now).

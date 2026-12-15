@@ -54,6 +54,8 @@ all day.
 5. **Tool life** (when the control manages tool life): how many parts the tools of this program can still make,
    and when they run out at the current pace (*Out ≈ 17:45*). It turns orange when it's nearly used up.
 6. **The chosen period**: how much of the time the machine was running, the parts made and the parts aborted.
+   **Click the running figure** to switch every card between **%** and **running hours**; each screen remembers its
+   choice. For a fixed shop-floor screen, add `?running=hours` (or `?running=pct`) to the address.
 7. **Time per status** in the chosen period as one bar: green running, orange paused, grey standing still, and so on.
 
 **Click a card** to see that machine in detail; click it again to go back to all machines.
@@ -172,6 +174,13 @@ Below it, for the chosen period:
 - **Time per status** – the ring and the bars: where the time went.
 - **Parts per program** – what was made.
 - **Tools in this program** – per tool the running time per part, and the tool life the control reports.
+- **Plan a run** (machines whose control reports tool life) – will tonight's run make it? Add the programs in the
+  order they will run with the number of parts (or click **+ plan** in *Cycle times per program*, or *Plan a run →*
+  on the card). It shows per tool what the plan needs against what's left, and if it doesn't fit, **which tool runs
+  out, in which program and at which part**, with a time estimate if you started now. The use per part comes from
+  the last 10 completed parts of each program; a program that has never completed a part can't be included yet.
+  A plan isn't saved. **Tool life margin** (⚙ Settings, per machine) adds a percentage for tool life in minutes;
+  part-count tool life never gets a margin.
 - **Alarms & messages** – what's active on the control right now, and how often and how long each alarm
   occurred in the period. This is information only: alarms never change the counted times.
 

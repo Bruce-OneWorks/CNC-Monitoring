@@ -186,6 +186,14 @@ CALL - a tool in the spindle keeps cutting) and must not take it past TIME1; *pa
 FANUC message *TOOL LIFE COUNT END ALARM*), it shows as *Waiting for operator: tool change* instead of
 stationary.
 
+**Plan a run** (`/api/plan?machine=&items=[["PROG",parts],...]`, `/api/plan/programs?machine=`): for each program
+in order, the tools from `program_tools` (median running time per part over its last 10 completed parts) that the
+control reports a life for (`tool_life_now`; FANUC groups by group, single tools as group -T). Minutes: use = median
+x (1 + `tool_life_margin`/100); part count: 1 per part if the tool is used in at least half of the program's recent
+parts, no margin. The plan is run through part by part; the first tool that goes below 0 gives *program, part*, with
+an estimate from the median cycle times (as if started now). If it fits: how many more parts of the last program fit.
+Tools without a reported life are left out; programs without completed parts are listed as *no data*.
+
 **When the tool life runs out**: next to *parts left* the card shows *out ≈ 14:35* while the machine is producing:
 the rest of the current part + the remaining parts x the usual time from one part start to the next (median of the
 last part starts of that program, so robot loading and other time between parts is included; being a median, an

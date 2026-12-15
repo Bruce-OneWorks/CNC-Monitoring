@@ -54,6 +54,23 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
             self.end_headers()
             self.wfile.write(body)
 
+        def _margin(self, mid) -> float:
+            """tool_life_margin (%) of a machine, else [defaults]; 0 if not set."""
+            val = (defaults or {}).get("tool_life_margin", 0)
+            if settings is not None:
+                try:
+                    import tomllib
+                    with open(settings.cfg_path, "rb") as f:
+                        for m in tomllib.load(f).get("machine", []):
+                            if str(m.get("id")) == str(mid) and "tool_life_margin" in m:
+                                val = m["tool_life_margin"]
+                except Exception:
+                    log.exception("tool_life_margin")
+            try:
+                return max(0.0, min(100.0, float(val or 0)))
+            except (TypeError, ValueError):
+                return 0.0
+
         def _json(self, obj):
             self._send(200, json.dumps(obj, default=str).encode(), "application/json")
 
@@ -97,6 +114,20 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                         return self._send(400, b'{"error": "machine and program required"}', "application/json")
                     return self._json({"tools": store.program_tools(mid, q["program"]),
                                        "groups": list(store.tool_life_now(mid).values())})
+                if u.path == "/api/plan/programs":
+                    if not mid:
+                        return self._send(400, b'{"error": "machine required"}', "application/json")
+                    return self._json({"programs": store.plan_programs(mid, (q.get("q") or "").strip()[:60]),
+                                       "margin_pct": self._margin(mid),
+                                       "has_tool_life": bool(store.tool_life_now(mid))})
+                if u.path == "/api/plan":
+                    if not mid:
+                        return self._send(400, b'{"error": "machine required"}', "application/json")
+                    try:
+                        items = [(str(p), int(n)) for p, n in json.loads(q.get("items") or "[]")][:30]
+                    except (ValueError, TypeError):
+                        return self._send(400, b'{"error": "items: [[program, parts], ...]"}', "application/json")
+                    return self._json(store.plan_run(mid, items, self._margin(mid)))
                 if u.path == "/api/daily":
                     return self._json(cached(("daily", t0, t1, mid), lambda: store.daily(t0, t1, mid), t1 - t0))
                 if u.path == "/api/timeline":

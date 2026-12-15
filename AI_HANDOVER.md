@@ -750,3 +750,11 @@ on the Pi - CRLF would break bash) and CRLF for `*.bat`. New sites: `GETTING_STA
   open (same path as operator_alarms). SINUMERIK / HEIDENHAIN: no reliable M00 signal - option not offered.
 - Tests: tests/test_m00_waiting.py.
 
+## 5p. Plan a run and running hours on the cards (2026-12-14)
+- *Plan a run* (asked for by the Okuma tester: "enough tool life for the night run?"): `Store.plan_run(machine,
+  [(program, parts), ...], margin_pct)` + `/api/plan`, `/api/plan/programs`. Per-machine `tool_life_margin` (%),
+  only on tool life in minutes. Panel `#planBox` under *Tools* in a machine's own view (only when the machine has
+  tool life rows), links: card tool-life line *Plan a run →*, *+ plan* per row in *Cycle times per program*.
+  Plans live in the page only (`PLANS[mid]`), not saved. Tests: tests/test_plan_run.py.
+- Cards: click the Running KPI to switch % <-> running hours (localStorage `mmRunHours`; `?running=hours|pct`).
+

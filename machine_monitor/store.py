@@ -396,6 +396,100 @@ class Store:
         out.sort(key=lambda t: order.get(t["tool"], 99))
         return out
 
+    # ------------------------------------------------------------ plan a run
+    def plan_programs(self, machine_id: str, q: str = "", limit: int = 20) -> list:
+        """Programs that can be planned (completed parts with tool times), from all history, most recently run
+        first. q: only names containing it (any case) - for the search field with thousands of programs."""
+        sql = ("SELECT program, MAX(end_ts) last, COUNT(*) n FROM cycles WHERE machine_id=? AND result='COMPLETED' "
+               "AND program IS NOT NULL AND tool_times IS NOT NULL AND tool_times != '{}'")
+        args = [machine_id]
+        if q:
+            sql += " AND LOWER(program) LIKE ? ESCAPE '\\'"
+            args.append("%" + q.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+        with self.lock:
+            rows = self.db.execute(sql + " GROUP BY program ORDER BY last DESC LIMIT ?", (*args, limit)).fetchall()
+        return [{"program": r["program"], "last": r["last"], "parts": r["n"]} for r in rows]
+
+    def _median_cycle(self, machine_id: str, program: str, n: int = 10):
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT end_ts-start_ts d FROM cycles WHERE machine_id=? AND program=? AND result='COMPLETED' "
+                "ORDER BY end_ts DESC LIMIT ?", (machine_id, program, n)).fetchall()
+        d = sorted(r["d"] for r in rows if r["d"] and r["d"] > 0)
+        if not d:
+            return None
+        return d[len(d) // 2] if len(d) % 2 else (d[len(d) // 2 - 1] + d[len(d) // 2]) / 2
+
+    def plan_run(self, machine_id: str, items: list, margin_pct: float = 0.0, start=None) -> dict:
+        """Will a planned run fit in the tool life that is left? items = [(program, parts), ...] in the order
+        they will run. Per program and tool: the use per part from its last 10 completed parts (median running
+        time in the spindle; + margin_pct for tool life in minutes - part-count life uses exactly one count per
+        part in which the tool is used). Tools whose life the control does not report are left out."""
+        start = time.time() if start is None else start
+        now_tl = self.tool_life_now(machine_id)
+        f = 1 + max(0.0, float(margin_pct or 0)) / 100
+        plan, tools = [], {}
+        for prog, qty in items:
+            qty = max(0, int(qty))
+            pt = self.program_tools(machine_id, prog) if prog else []
+            uses = {}
+            for t in pt:
+                g = t.get("group")
+                grp = int(g) if g else (-int(t["tool"]) if str(t["tool"]).isdigit() else None)
+                r = now_tl.get(grp) if grp is not None else None
+                if not r or r.get("left_amount") is None:
+                    continue
+                if r["left_unit"] == "min":
+                    use = t["median_s"] / 60 * f
+                else:                                       # parts: one count per part that uses the tool
+                    use = 1.0 if t["used_in"] * 2 >= t["cycles"] else 0.0
+                if use <= 0:
+                    continue
+                uses[grp] = use
+                if grp not in tools:
+                    label = f"Group {grp}" if grp > 0 else f"T{-grp}"
+                    tl = r.get("tools") or []
+                    use_t = r.get("use_tool") or 0
+                    cur = tl[use_t - 1]["num"] if grp > 0 and 0 < use_t <= len(tl) else None
+                    tools[grp] = {"grp": grp, "label": label, "tool": cur, "name": t.get("name") if grp < 0 else None,
+                                  "unit": r["left_unit"], "left": float(r["left_amount"]), "needs": 0.0,
+                                  "used_in": [], "out": None}
+            plan.append({"program": prog, "parts": qty, "has_data": bool(pt), "cycle_s": self._median_cycle(machine_id, prog),
+                         "uses": uses})
+        rem = {g: t["left"] for g, t in tools.items()}
+        clock, first = start, None
+        for i, it in enumerate(plan, 1):
+            for g, use in it["uses"].items():
+                tools[g]["needs"] += use * it["parts"]
+                if i not in tools[g]["used_in"]:
+                    tools[g]["used_in"].append(i)
+            cyc = it["cycle_s"] or 0
+            for k in range(1, it["parts"] + 1):
+                for g, use in it["uses"].items():
+                    rem[g] -= use
+                    if rem[g] < -1e-9 and tools[g]["out"] is None:
+                        tools[g]["out"] = {"item": i, "program": it["program"], "part": k,
+                                           "eta": clock + cyc / 2 if cyc else None}
+                        if first is None or (i, k) < (first["item"], first["part"]):
+                            first = {"grp": g, "label": tools[g]["label"], **tools[g]["out"]}
+                clock += cyc
+        for g, t in tools.items():
+            t["after"] = rem[g]
+            for k in ("left", "needs", "after"):
+                t[k] = round(t[k], 1)
+        more = None
+        last = next((it for it in reversed(plan) if it["has_data"] and it["uses"]), None)
+        if first is None and last:
+            more = {"program": last["program"],
+                    "parts": int(min(max(0.0, rem[g]) // u for g, u in last["uses"].items()))}
+        for it in plan:
+            it["tooled"] = bool(it.pop("uses"))
+        return {"items": plan, "tools": sorted(tools.values(), key=lambda t: (t["out"] is None, t["after"])),
+                "fits": first is None, "first_out": first, "more": more, "margin_pct": margin_pct, "start": start,
+                "no_data": [it["program"] for it in plan if not it["has_data"]],
+                "no_tools": [it["program"] for it in plan if it["has_data"] and not it["tooled"]],
+                "has_tool_life": bool(now_tl)}
+
     LIVE_PERSIST_S = 60
 
     def update_live(self, mid: str, live: dict, has_completion_signal: bool):

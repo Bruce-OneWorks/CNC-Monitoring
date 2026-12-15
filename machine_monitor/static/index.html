@@ -79,7 +79,7 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 @media (max-width: 700px) { .stbox { flex-direction: column; align-items: stretch; } }
 #detailParts .hbar { grid-template-columns: minmax(150px, 290px) 1fr auto; }
 /* alarms & messages (detail view only, display only) */
-#detailAlarms { margin-top: 22px; border-top: 1px solid var(--grid); padding-top: 16px; }
+
 .alm-act { display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; margin-bottom: 6px; border-radius: 8px;
   border: 1px solid var(--border); border-left: 4px solid var(--alarm); background: var(--surface); font-size: 13px; }
 .alm-act .ic { color: var(--alarm); font-weight: 800; }
@@ -163,6 +163,8 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 @media (prefers-reduced-motion: reduce) { .shop .wk.rec .trophy, .shop .wk.rec .bar i { animation: none; } }
 .kpi .v { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .kpi .l { font-size: 11px; color: var(--muted); }
+.kpi.run { cursor: pointer; }
+.kpi .v small { font-size: 0.6em; font-weight: 500; color: var(--muted); }
 .mini { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 12px; gap: 2px; background: var(--surface); }
 .err { color: var(--alarm); font-size: 12px; margin-top: 6px; }
 /* single-machine view: card + transfer panel side by side, card shows part progress and mode */
@@ -291,6 +293,33 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 #detailTools th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 8px; border-bottom: 1px solid var(--border); }
 #detailTools td { padding: 5px 8px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
 #detailTools small, .card small { color: var(--muted); font-weight: 400; }
+#planBox { margin-top: 18px; }
+#detailTools[hidden] + #planBox { margin-top: 0; }
+.prow { display: grid; grid-template-columns: 22px 1fr 110px auto; gap: 8px; align-items: center; margin-bottom: 6px; max-width: 760px; }
+.prow .no { color: var(--muted); font-size: 12px; text-align: right; }
+.psearch { position: relative; min-width: 0; }
+.psearch input { width: 100%; box-sizing: border-box; }
+.psug { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 2px); max-height: 320px; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.25); padding: 4px; }
+.psug a { display: flex; justify-content: space-between; gap: 10px; padding: 6px 8px; border-radius: 6px; color: var(--text); text-decoration: none; font-size: 13px; }
+.psug a:hover { background: var(--bg); }
+.psug a small { color: var(--muted); white-space: nowrap; }
+.psug .hint { display: block; padding: 6px 8px; }
+.prow select, .prow input { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); min-width: 0; }
+.prow .pbtn { display: flex; gap: 2px; }
+.prow .pbtn button { font: inherit; font-size: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text2); border-radius: 6px; padding: 4px 7px; cursor: pointer; }
+.prow .pbtn button:disabled { opacity: .35; cursor: default; }
+a.planadd { display: inline-block; font-size: 13px; margin: 2px 0 12px 30px; color: var(--run-bar); }
+.pverdict { padding: 9px 12px; border-radius: 10px; margin-bottom: 10px; font-size: 14px; border-left: 4px solid var(--running); background: color-mix(in srgb, var(--running) 9%, transparent); }
+.pverdict.bad { border-left-color: var(--alarm); background: color-mix(in srgb, var(--alarm) 9%, transparent); }
+.pverdict small { display: block; font-size: 12px; color: var(--text2); margin-top: 3px; }
+#planOut table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#planOut th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+#planOut td { padding: 5px 8px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+#planOut .n { text-align: right; }
+#planOut .ok { color: var(--running); font-weight: 600; }
+#planOut .no { color: var(--alarm); font-weight: 600; }
+.planlink { font-weight: 500; white-space: nowrap; }
+button.pl { font: inherit; font-size: 11px; margin-left: 6px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text2); cursor: pointer; }
 .card .more { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text2); }
 .card .more .ln { display: flex; justify-content: space-between; gap: 8px; }
 .card .more b { color: var(--text); font-variant-numeric: tabular-nums; }
@@ -424,6 +453,7 @@ tr.sel { background: var(--grid); }
     </div>
   </div>
   <select id="machineFilter"><option value="">All machines</option></select>
+  <div class="seg" id="runUnit" title="Running on the machine cards: % of the period or running hours (this screen remembers it)"><button data-u="pct">%</button><button data-u="h">h</button></div>
   <button type="button" class="btn sec" id="allBack" hidden>← All machines</button>
   <input type="search" id="search" placeholder="Search part / program (all history)…" autocomplete="off">
   <div class="spacer"></div>
@@ -487,16 +517,19 @@ tr.sel { background: var(--grid); }
     <div id="setBody"></div>
   </dialog>
 
-  <section class="panel" id="detail" hidden>
-    <div class="hd"><h2 id="detailTitle">Machine</h2></div>
-    <p class="hint" id="detailSub" style="margin:-6px 0 14px"></p>
-    <div class="row2">
-      <div><h3 class="dh">Time per status</h3>
-        <div class="stbox"><div id="detailDonut"></div><div id="detailStates" class="hbars"></div></div></div>
-      <div><h3 class="dh">Parts per program</h3><div id="detailParts" class="hbars"></div></div>
-    </div>
-    <div id="detailTools" hidden><h3 class="dh" id="detailToolsTitle">Tools</h3><div id="detailToolsBody"></div></div>
-    <div id="detailAlarms"><h3 class="dh">Alarms &amp; messages</h3><div id="almActive"></div><div id="almBody"></div></div>
+  <section class="panel" id="toolsPanel" hidden>
+    <div id="detailTools" hidden><div class="hd"><h2 id="detailToolsTitle">Tools</h2><span class="hint">now · not the period</span></div><div id="detailToolsBody"></div></div>
+    <div id="planBox" hidden><h3 class="dh">Plan a run</h3>
+      <p class="hint" style="margin:-4px 0 10px">Programs in the order they will run. Use per part = median of the last 10
+        completed parts of that program (time in the spindle), plus this machine's margin for tool life in minutes.</p>
+      <div id="planRows"></div>
+      <a href="#" id="planAdd" class="planadd">+ Add program</a>
+      <div id="planOut"></div></div>
+  </section>
+
+  <section class="panel" id="alarmsPanel" hidden>
+    <div id="detailAlarms"><div class="hd"><h2>Alarms &amp; messages</h2></div><div id="almActive"></div>
+      <h3 class="dh" id="almHistTitle" style="margin-top:14px">In this period</h3><div id="almBody"></div></div>
     <div id="detailPlc" hidden><h3 class="dh">PLC message files (one-time copy)</h3>
       <p class="hint" style="margin:0">Copies the machine builder's PLC message and symbol files from this control once,
         read-only, to the monitor. They are used to build this machine's list of PLC messages (like "door open"). Best done while the machine is idle.
@@ -504,6 +537,16 @@ tr.sel { background: var(--grid); }
       <form id="plcForm" autocomplete="off"><input type="password" id="plcPw" placeholder="PLC code number" autocomplete="new-password">
         <button class="btn" id="plcBtn" type="submit">Copy from control</button></form>
       <div id="plcStatus"></div></div>
+  </section>
+
+  <section class="panel" id="detail" hidden>
+    <div class="hd"><h2 id="detailTitle">Period</h2></div>
+    <p class="hint" id="detailSub" style="margin:-6px 0 14px"></p>
+    <div class="row2">
+      <div><h3 class="dh">Time per status</h3>
+        <div class="stbox"><div id="detailDonut"></div><div id="detailStates" class="hbars"></div></div></div>
+      <div><h3 class="dh">Parts per program</h3><div id="detailParts" class="hbars"></div></div>
+    </div>
   </section>
 
   <section class="panel" id="searchPanel" hidden>
@@ -720,11 +763,13 @@ function renderShop(ms, mf) {
   const on = all - off;
   const pOn = on > 0 ? Math.round(100 * run / on) : 0, pAll = all > 0 ? Math.round(100 * run / all) : 0;
   const lbl = per ? perLabel(per) : ($("[data-r].on") || {}).textContent || "";
+  // the % / h switch decides which of the two is the big green figure
+  const pctTile = (main) => `<div class="sk${main ? " main" : ""}" title="Running time as a share of the time the machines were switched on (offline left out). Of all elapsed time: ${pAll}%">
+      <div class="v">${pOn}%</div><div class="l">Running · of powered-on time</div></div>`;
+  const hTile = (main) => `<div class="sk${main ? " main" : ""}" title="Sum of the running time of all machines"><div class="v">${(run / 3600).toFixed(1)} <small>h</small></div><div class="l">Running hours</div></div>`;
   el.innerHTML = `
     <div class="ttl">All machines<small>${esc(lbl)}</small></div>
-    <div class="sk main" title="Running time as a share of the time the machines were switched on (offline left out). Of all elapsed time: ${pAll}%">
-      <div class="v">${pOn}%</div><div class="l">Running · of powered-on time</div></div>
-    <div class="sk" title="Sum of the running time of all machines"><div class="v">${(run / 3600).toFixed(1)} <small>h</small></div><div class="l">Running hours</div></div>
+    ${runHours ? hTile(true) + pctTile(false) : pctTile(true) + hTile(false)}
     <div class="sk"><div class="v">${parts}</div><div class="l">Parts${aborted ? ` · ${aborted} aborted` : ""}</div></div>
     <div class="sk" title="Machines running at this moment"><div class="v">${now} <small>/ ${ms.length}</small></div><div class="l">Running now</div></div>
     ${pastWeek() ? pastWeekTile(overview.week, run / 3600, pastWeek()) : weekTile(overview.week)}`;
@@ -816,7 +861,31 @@ function weekTrophy(m) {
   if (!r || !r.record) return "";
   return `<span class="wtro" title="Week ${w.week} record for this machine: ${r.hours} h running (was ${r.best.hours} h in week ${r.best.week})">🏆</span>`;
 }
+// running on the cards: % of the period, or productive (running) hours. Click the figure to switch; remembered
+// per screen. ?running=hours / ?running=pct in the address sets it for a shop-floor screen.
+let runHours = (() => {
+  const q = new URLSearchParams(location.search).get("running");
+  if (q === "hours" || q === "pct") return q === "hours";
+  try { return localStorage.getItem("mmRunHours") === "1"; } catch (e) { return false; }
+})();
+function runKpi(u, pct) {
+  const sec = u.RUNNING || 0, h = sec / 3600;
+  const v = runHours ? `${h.toFixed(h >= 100 ? 0 : 1)} <small>h</small>` : `${pct}%`;
+  const tip = runHours ? `${pct}% of the period. Click to show %` : `${fmtDur(sec)} running. Click to show hours`;
+  return `<div class="kpi run" title="${tip}"><div class="v">${v}</div><div class="l">${runHours ? "Running hours" : "Running"}</div></div>`;
+}
+function setRunUnitButtons() {
+  document.querySelectorAll("#runUnit button").forEach((b) => b.classList.toggle("on", (b.dataset.u === "h") === runHours));
+}
+document.querySelectorAll("#runUnit button").forEach((b) => b.onclick = () => { if ((b.dataset.u === "h") !== runHours) toggleRunHours(); });
+function toggleRunHours() {
+  runHours = !runHours;
+  setRunUnitButtons();
+  try { localStorage.setItem("mmRunHours", runHours ? "1" : "0"); } catch (e) {}
+  renderCards();
+}
 function renderCards() {
+  setRunUnitButtons();
   const now = nowS();
   const [a, b] = window_();
   const mf = $("#machineFilter").value;
@@ -849,7 +918,7 @@ function renderCards() {
       ${mf ? cardMore(m, L, st, inCycle, now) : ""}
       ${st !== "OFFLINE" ? toolLeftLine(m) : ""}
       <div class="kpis">
-        <div class="kpi"><div class="v">${runPct}%</div><div class="l">Running</div></div>
+        ${runKpi(u, runPct)}
         <div class="kpi"><div class="v">${m.parts}</div><div class="l">Parts</div></div>
         <div class="kpi"><div class="v">${m.aborted}</div><div class="l">Aborted</div></div>
       </div>
@@ -960,7 +1029,8 @@ function toolLeftLine(m) {
     : `Tool life from the control (tool life management). Lowest of the ${m.tool_left_groups} tool group(s) this program uses, read at the end of the last cycle.`;
   const out = m.tool_left_expired ?? n <= 0;
   return `<div class="tlife${out ? " out" : low || n <= 0 ? " low" : ""}" title="${tip}">`
-    + `Tool life <b>${est ? "≈ " : ""}${n} ${unit}</b>${mins} left · ${what}${toolEta(m, n, parts)}</div>`;
+    + `Tool life <b>${est ? "≈ " : ""}${n} ${unit}</b>${mins} left · ${what}${toolEta(m, n, parts)}`
+    + `${$("#machineFilter").value === m.id ? ` · <a href="#planBox" class="planlink" data-plan>Plan a run →</a>` : ""}</div>`;
 }
 
 // when the tool life runs out, if the machine keeps making parts at its usual pace: the rest of the part
@@ -1580,14 +1650,19 @@ function hideTip() { $("#tip").style.display = "none"; }
 
 // ------------------------------------------------------------ tables
 const mname = (id) => (overview.machines.find((m) => m.id === id) || { name: id }).name;
+let lastPrograms = null;
 function renderPrograms(rows) {
+  lastPrograms = rows;
   $("#programs tbody").innerHTML = rows.map((r) => {
     const key = r.machine_id + "|" + r.program;
-    return `<tr data-key="${esc(key)}" class="${selProgram === key ? "sel" : ""}"><td>${esc(mname(r.machine_id))}</td><td><b>${esc(r.program)}</b></td>
+    const canPlan = planInfo && planInfo.id === r.machine_id && planInfo.has_tool_life;
+    return `<tr data-key="${esc(key)}" class="${selProgram === key ? "sel" : ""}"><td>${esc(mname(r.machine_id))}</td><td><b>${esc(r.program)}</b>${canPlan ? `<button class="pl" data-plan-add="${esc(r.program)}" title="Add to Plan a run">+ plan</button>` : ""}</td>
     <td class="n">${r.completed}</td><td class="n">${r.aborted}</td><td class="n"><b>${fmtDur(r.median_s)}</b></td>
     <td class="n">${fmtDur(r.min_s)}</td><td class="n">${fmtDur(r.max_s)}</td><td class="n">${fmtDur(r.avg_run_s)}</td></tr>`;
   }).join("") || `<tr><td colspan="8" class="hint">No cycles in this period</td></tr>`;
-  $("#programs tbody").querySelectorAll("tr[data-key]").forEach((tr) => tr.onclick = () => {
+  $("#programs tbody").querySelectorAll("tr[data-key]").forEach((tr) => tr.onclick = (ev) => {
+    const add = ev.target.closest("[data-plan-add]");
+    if (add) { planAddProgram(add.dataset.planAdd); return; }
     selProgram = tr.dataset.key; trendAll = false; renderPrograms(rows); loadTrend();
   });
   if (!selProgram && rows.length) { selProgram = rows[0].machine_id + "|" + rows[0].program; renderPrograms(rows); loadTrend(); }
@@ -1721,6 +1796,10 @@ function selectMachine(id) {
   if (id) window.scrollTo({ top: 0, behavior: "smooth" });
 }
 document.addEventListener("click", (e) => {
+  if (e.target.closest && e.target.closest(".kpi.run")) { toggleRunHours(); return; }
+  if (e.target.closest && e.target.closest("[data-plan]")) {
+    e.preventDefault(); const b = $("#planBox"); if (!b.hidden) b.scrollIntoView({ behavior: "smooth", block: "center" }); return;
+  }
   const el = e.target.closest && e.target.closest("[data-mid]");
   if (!el) return;
   e.preventDefault();
@@ -1774,12 +1853,13 @@ function renderDonut(st, total, running) {
 }
 function renderDetail(progs) {
   const id = $("#machineFilter").value;
-  $("#detail").hidden = !id;
+  $("#detail").hidden = $("#alarmsPanel").hidden = !id;
+  if (!id) $("#toolsPanel").hidden = true;
   if (!id || !overview) return;
   const m = overview.machines.find((x) => x.id === id);
   if (!m) return;
   const [a, b] = window_();
-  $("#detailTitle").textContent = m.name;
+  $("#detailTitle").textContent = periodTitle();
   const u = m.utilization || {};
   const total = Object.values(u).reduce((x, y) => x + y, 0);
   $("#detailSub").textContent = `${String(m.control || "").toUpperCase()} · ${fmtDT(a)} – ${fmtDT(b)} · ${fmtH(total)} recorded`;
@@ -1802,6 +1882,148 @@ function renderDetail(progs) {
     + (rows.length > 15 ? `<p class="hint">+ ${rows.length - 15} more programs in the table below</p>` : "")
     || `<p class="hint">No parts in this period</p>`;
   renderTools(m, rows);
+  renderPlan(m);
+  toolsPanelVis();
+  $("#almHistTitle").textContent = `History · ${periodTitle()}`;
+}
+// the tools panel holds Tools and Plan a run: hidden when neither has anything to show
+function toolsPanelVis() { $("#toolsPanel").hidden = !$("#machineFilter").value || ($("#detailTools").hidden && $("#planBox").hidden); }
+// the period as the toolbar names it: "Last 2 h", "Today", "Week 50 · 2026", "March 2026", dates
+function periodTitle() {
+  return per ? perLabel(per) : ({ today: "Today", "2h": "Last 2 h", "8h": "Last 8 h", "24h": "Last 24 h", "7d": "Last 7 days" })[range] || "Period";
+}
+
+// ------------------------------------------------------------ plan a run (per machine, not saved)
+// rows [[program, parts], ...] per machine, in run order; the server works out use per part and tool life
+const PLANS = {};
+let planInfo = null, planSeq = 0, planTimer = null;
+async function renderPlan(m) {
+  const box = $("#planBox");
+  if (!planInfo || planInfo.id !== m.id || Date.now() - planInfo.at > 60000) {
+    try {
+      const d = await (await fetch(`api/plan/programs?machine=${encodeURIComponent(m.id)}`)).json();
+      planInfo = { id: m.id, at: Date.now(), ...d };
+    } catch (e) { return; }
+    if ($("#machineFilter").value !== m.id) return;
+    if (lastPrograms) renderPrograms(lastPrograms);      // shows the "+ plan" buttons
+  }
+  box.hidden = !planInfo.has_tool_life;
+  toolsPanelVis();
+  if (box.hidden) return;
+  if (!PLANS[m.id]) PLANS[m.id] = [[(m.live || {}).program || (planInfo.programs[0] || {}).program || "", 1]];
+  if (box.dataset.planFor !== m.id) { box.dataset.planFor = m.id; drawPlanRows(); planCalc(); }
+}
+function planRows() { return PLANS[$("#planBox").dataset.planFor] || []; }
+function drawPlanRows() {
+  const rows = planRows();
+  $("#planRows").innerHTML = rows.map(([p, n], i) => {
+    return `<div class="prow" data-i="${i}"><span class="no">${i + 1}</span>
+      <span class="psearch"><input data-f="p" value="${esc(p)}" placeholder="Program – type to search all history" autocomplete="off" spellcheck="false"><span class="psug" hidden></span></span>
+      <input data-f="n" type="number" min="1" max="9999" value="${n}" title="Parts">
+      <span class="pbtn"><button data-a="up" ${i ? "" : "disabled"} title="Run earlier">↑</button><button data-a="down" ${i < rows.length - 1 ? "" : "disabled"} title="Run later">↓</button><button data-a="del" title="Remove">✕</button></span></div>`;
+  }).join("");
+}
+function planChanged() { clearTimeout(planTimer); planTimer = setTimeout(planCalc, 250); }
+function planAddProgram(prog) {
+  const rows = planRows();
+  rows.push([prog || "", 1]);
+  drawPlanRows(); planCalc();
+  $("#planBox").scrollIntoView({ behavior: "smooth", block: "center" });
+  if (!prog) { const ins = $("#planRows").querySelectorAll("input[data-f=p]"); if (ins.length) ins[ins.length - 1].focus(); }
+}
+$("#planAdd").onclick = (e) => { e.preventDefault(); planAddProgram(); };
+$("#planRows").addEventListener("change", (e) => {
+  const row = e.target.closest(".prow"); if (!row) return;
+  const r = planRows()[+row.dataset.i];
+  if (e.target.dataset.f === "p") r[0] = e.target.value.trim();
+  if (e.target.dataset.f === "n") r[1] = Math.max(1, Math.min(9999, parseInt(e.target.value, 10) || 1));
+  planChanged();
+});
+// program search: the 20 most recent at once, typing searches all history of this machine
+let sugTimer = null, sugSeq = 0;
+async function planSuggest(inp) {
+  const box = inp.parentElement.querySelector(".psug"), q = inp.value.trim(), seq = ++sugSeq;
+  const mid = $("#planBox").dataset.planFor;
+  let list;
+  try { list = (await (await fetch(`api/plan/programs?machine=${encodeURIComponent(mid)}&q=${encodeURIComponent(inp === document.activeElement && inp.dataset.typed ? q : "")}`)).json()).programs; }
+  catch (e) { return; }
+  if (seq !== sugSeq || document.activeElement !== inp) return;
+  const day = (ts) => new Date(ts * 1000).toLocaleDateString([], { day: "numeric", month: "short" });
+  box.innerHTML = list.length ? list.map((x) => `<a href="#" data-prog="${esc(x.program)}"><b>${esc(x.program)}</b><small>last run ${day(x.last)} · ${x.parts} part${x.parts === 1 ? "" : "s"}</small></a>`).join("")
+    : `<span class="hint">No completed program found${q ? ` with “${esc(q)}”` : ""}</span>`;
+  box.hidden = false;
+}
+$("#planRows").addEventListener("focusin", (e) => {
+  if (e.target.dataset.f !== "p") return;
+  e.target.dataset.typed = ""; e.target.select(); planSuggest(e.target);
+});
+$("#planRows").addEventListener("focusout", (e) => {
+  if (e.target.dataset.f !== "p") return;
+  const inp = e.target;
+  setTimeout(() => { const b = inp.parentElement && inp.parentElement.querySelector(".psug"); if (b) b.hidden = true; }, 200);
+});
+$("#planRows").addEventListener("mousedown", (e) => {        // pick before the field loses focus
+  const a = e.target.closest("[data-prog]"); if (!a) return;
+  e.preventDefault();
+  const row = a.closest(".prow"), inp = row.querySelector("input[data-f=p]");
+  inp.value = a.dataset.prog; planRows()[+row.dataset.i][0] = a.dataset.prog;
+  a.closest(".psug").hidden = true; inp.blur(); planChanged();
+});
+$("#planRows").addEventListener("keydown", (e) => {
+  if (e.target.dataset.f !== "p" || e.key !== "Enter") return;
+  e.preventDefault();
+  const first = e.target.parentElement.querySelector("[data-prog]");
+  if (first) first.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+});
+$("#planRows").addEventListener("input", (e) => {
+  if (e.target.dataset.f === "p") {
+    e.target.dataset.typed = "1";
+    clearTimeout(sugTimer); sugTimer = setTimeout(() => planSuggest(e.target), 200);
+    return;
+  }
+  if (e.target.dataset.f !== "n") return;
+  const row = e.target.closest(".prow"), v = parseInt(e.target.value, 10);
+  if (row && v > 0) { planRows()[+row.dataset.i][1] = Math.min(9999, v); planChanged(); }
+});
+$("#planRows").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-a]"), row = e.target.closest(".prow");
+  if (!b || !row) return;
+  const rows = planRows(), i = +row.dataset.i, a = b.dataset.a;
+  if (a === "del") rows.splice(i, 1);
+  else { const j = a === "up" ? i - 1 : i + 1; [rows[i], rows[j]] = [rows[j], rows[i]]; }
+  drawPlanRows(); planCalc();
+});
+async function planCalc() {
+  const mid = $("#planBox").dataset.planFor, rows = planRows().filter(([p, n]) => p && n > 0), seq = ++planSeq;
+  if (!rows.length) { $("#planOut").innerHTML = `<p class="hint">Add a program to check the tool life.</p>`; return; }
+  let d;
+  try { d = await (await fetch(`api/plan?machine=${encodeURIComponent(mid)}&items=${encodeURIComponent(JSON.stringify(rows))}`)).json(); }
+  catch (e) { return; }
+  if (seq !== planSeq || $("#planBox").dataset.planFor !== mid) return;
+  const m = overview.machines.find((x) => x.id === mid) || {};
+  const amt = (v, u) => u === "parts" ? `${Math.round(v)} part${Math.round(v) === 1 ? "" : "s"}` : `${v.toFixed(1)} min`;
+  const lab = (t) => t.grp > 0 ? `<b>${esc(t.label)}</b>${t.tool ? ` <small>now ${esc(toolLabel(String(t.tool), null, m.control).replace(/<[^>]+>/g, ""))}</small>` : ""}`
+    : toolLabel(t.label.replace(/^T/, ""), t.name, m.control);
+  const at = (ts) => ts ? ` (around ${new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} if started now)` : "";
+  const nd = (d.no_data.length ? `<small>⚠ No completed parts yet for ${d.no_data.map(esc).join(", ")}: their tools are not included.</small>` : "")
+    + (d.no_tools.length ? `<small>ℹ ${d.no_tools.map(esc).join(", ")}: uses no tools with tool life from the control, so it doesn't count here.</small>` : "");
+  const used = (t) => t.used_in.map((i) => esc((d.items[i - 1] || {}).program || "#" + i)).join(", ");
+  let v;
+  if (!d.tools.length) v = `<div class="pverdict bad">No tool with a life from the control is used in these programs.${nd}</div>`;
+  else if (d.fits) v = `<div class="pverdict">✅ <b>Fits:</b> every tool has enough life left for this plan.${nd}</div>`;
+  else {
+    const f = d.first_out, ft = d.tools.find((t) => t.grp === f.grp) || {};
+    // the tool as the shop knows it: its name (number after it), or the group with the tool in it now
+    const who = ft.name ? `<b>${esc(ft.name)}</b> (${esc(f.label)})` : ft.tool ? `${esc(f.label)} (now ${esc(toolLabel(String(ft.tool), null, m.control).replace(/<[^>]+>/g, ""))})` : esc(f.label);
+    v = `<div class="pverdict bad">❌ <b>Doesn't fit:</b> ${who} runs out in <b>${esc(f.program)}, part ${f.part}</b>${at(f.eta)}`
+      + `${d.tools.filter((t) => t.out).length > 1 ? ` · ${d.tools.filter((t) => t.out).length - 1} more tool${d.tools.filter((t) => t.out).length > 2 ? "s" : ""} run out, see the table` : ""}${nd}</div>`; }
+  const tbl = d.tools.length ? `<table><tr><th>Tool</th><th>Used in</th><th class="n">Plan needs</th><th class="n">Left now</th><th class="n">After the plan</th><th></th></tr>`
+    + d.tools.map((t) => `<tr><td>${lab(t)}</td><td>${used(t)}</td><td class="n">${amt(t.needs, t.unit)}</td>`
+      + `<td class="n">${amt(t.left, t.unit)}</td><td class="n">${t.after < 0 ? "−" + amt(-t.after, t.unit) : amt(t.after, t.unit)}</td>`
+      + `<td>${t.out ? `<span class="no">❌ ${esc(t.out.program)}, part ${t.out.part}</span>` : `<span class="ok">✅</span>`}</td></tr>`).join("")
+    + `</table>` : "";
+  const more = d.more ? `<p style="margin:8px 0 0;font-size:13px">After this plan there's room for <b>${d.more.parts} more</b> of ${esc(d.more.program)}.</p>` : "";
+  $("#planOut").innerHTML = v + tbl + more + `<p class="hint" style="margin-top:8px">Margin for this machine: <b>+${d.margin_pct}%</b> on tool life in minutes · part-count tool life: no margin (⚙ Settings → this machine → <i>Tool life margin</i>). Tools whose life the control does not report are not included.</p>`;
 }
 
 // Tools of the running program (or the most-made program of the period): running time per tool per part
@@ -1810,7 +2032,7 @@ let toolsKey = "", toolsAt = 0;
 function renderTools(m, rows) {
   const prog = (m.live || {}).program || (rows[0] || {}).program;
   const box = $("#detailTools");
-  if (!prog) { box.hidden = true; return; }
+  if (!prog) { box.hidden = true; toolsPanelVis(); return; }
   const key = m.id + "|" + prog;
   if (key === toolsKey && Date.now() - toolsAt < 60000) return;
   toolsKey = key; toolsAt = Date.now();
@@ -1819,6 +2041,7 @@ function renderTools(m, rows) {
       if (toolsKey !== key) return;
       const tools = d.tools || [];
       box.hidden = !tools.length;
+      toolsPanelVis();
       if (!tools.length) return;
       const groups = Object.fromEntries((d.groups || []).map((g) => [g.grp, g]));
       $("#detailToolsTitle").textContent = `Tools in ${prog}`;

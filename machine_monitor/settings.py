@@ -70,6 +70,10 @@ FIELDS = [
      "help": "0 = don't read the part counter"},
     {"key": "memory_card", "label": "Memory card", "type": "select", "controls": ["fanuc"], "default": "",
      "options": [["", "Normal (or none)"], ["dnc", "DNC card shown as CF_TEXT (e.g. 0i-D)"]]},
+    {"key": "tool_life_margin", "label": "Tool life margin (%)", "type": "int",
+     "controls": ["fanuc", "siemens", "heidenhain", "mtconnect"], "default": 0,
+     "help": "Plan a run: extra on top of a tool's usual time per part, for tool life counted in minutes (e.g. 5 = "
+             "5% more). Part-count tool life never gets a margin: one part is exactly one count."},
     {"key": "m00_waiting", "label": "M00/M01 stop = waiting for operator", "type": "bool",
      "controls": ["fanuc", "mtconnect", "haas"], "default": False,
      "help": "Off: a stop at M00/M01 shows as Paused. On: as Waiting for operator, and the time counts as waiting, "
