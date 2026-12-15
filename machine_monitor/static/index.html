@@ -872,7 +872,7 @@ function runKpi(u, pct) {
   const sec = u.RUNNING || 0, h = sec / 3600;
   const v = runHours ? `${h.toFixed(h >= 100 ? 0 : 1)} <small>h</small>` : `${pct}%`;
   const tip = runHours ? `${pct}% of the period. Click to show %` : `${fmtDur(sec)} running. Click to show hours`;
-  return `<div class="kpi run" title="${tip}"><div class="v">${v}</div><div class="l">${runHours ? "Running hours" : "Running"}</div></div>`;
+  return `<div class="kpi run" title="${tip}"><div class="v">${v}</div><div class="l">Running</div></div>`;
 }
 function setRunUnitButtons() {
   document.querySelectorAll("#runUnit button").forEach((b) => b.classList.toggle("on", (b.dataset.u === "h") === runHours));
