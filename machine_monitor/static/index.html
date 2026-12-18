@@ -542,6 +542,7 @@ tr.sel { background: var(--grid); }
   <section class="panel" id="detail" hidden>
     <div class="hd"><h2 id="detailTitle">Period</h2></div>
     <p class="hint" id="detailSub" style="margin:-6px 0 14px"></p>
+    <p class="hint" id="detailRecord" style="margin:-8px 0 14px" hidden></p>
     <div class="row2">
       <div><h3 class="dh">Time per status</h3>
         <div class="stbox"><div id="detailDonut"></div><div id="detailStates" class="hbars"></div></div></div>
@@ -1796,6 +1797,8 @@ function selectMachine(id) {
   if (id) window.scrollTo({ top: 0, behavior: "smooth" });
 }
 document.addEventListener("click", (e) => {
+  const rw = e.target.closest("[data-rec-week]");
+  if (rw) { e.preventDefault(); const [y, w] = rw.dataset.recWeek.split("-").map(Number); setPeriod(null, { k: "c", u: "w", s: isoWeekStart(y, w) }); return; }
   if (e.target.closest && e.target.closest(".kpi.run")) { toggleRunHours(); return; }
   if (e.target.closest && e.target.closest("[data-plan]")) {
     e.preventDefault(); const b = $("#planBox"); if (!b.hidden) b.scrollIntoView({ behavior: "smooth", block: "center" }); return;
@@ -1863,6 +1866,7 @@ function renderDetail(progs) {
   const u = m.utilization || {};
   const total = Object.values(u).reduce((x, y) => x + y, 0);
   $("#detailSub").textContent = `${String(m.control || "").toUpperCase()} · ${fmtDT(a)} – ${fmtDT(b)} · ${fmtH(total)} recorded`;
+  renderRecord(m);
   // time per status: every classification, largest first, labelled (never colour alone)
   const st = Object.keys(STATES).map((k) => [k, u[k] || 0]).filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]);
   const max = Math.max(1, ...st.map(([, v]) => v));
@@ -1888,6 +1892,27 @@ function renderDetail(progs) {
 }
 // the tools panel holds Tools and Plan a run: hidden when neither has anything to show
 function toolsPanelVis() { $("#toolsPanel").hidden = !$("#machineFilter").value || ($("#detailTools").hidden && $("#planBox").hidden); }
+// this machine's best week (running hours, Mon-Sun) under the period title; a click opens that week
+function renderRecord(m) {
+  const el = $("#detailRecord"), w = overview && overview.week, r = w && w.machines && w.machines[m.id];
+  if (!r || !r.best) { el.hidden = true; return; }
+  const h = (x) => x.toFixed(x >= 100 ? 0 : 1), b = r.best, yr = (y) => (y !== w.year ? " " + y : "");
+  const pw = pastWeek(), link = `<a href="#" data-rec-week="${b.year}-${b.week}">week ${b.week}${yr(b.year)}</a>`;
+  let html;
+  if (r.record) html = `🏆 <b>New record this week: ${h(r.hours)} h</b> running · was ${h(b.hours)} h in ${link}`;
+  else if (pw && pw[0] === b.year && pw[1] === b.week) html = `🏆 <b>Week ${b.week}${yr(b.year)} is this machine's best week</b> so far: ${h(b.hours)} h running`;
+  else if (r.hours > b.hours) html = `🏆 This week: <b>${h(r.hours)} h</b> running, more than any earlier week (best before: ${h(b.hours)} h in ${link})`;
+  else html = `🏆 Best week: <b>${h(b.hours)} h</b> running · ${link} · this week ${h(r.hours)} h so far`;
+  el.innerHTML = html;
+  el.title = `Running hours of this machine per week (Monday to Sunday), compared with its best earlier week`;
+  el.hidden = false;
+}
+// Monday 00:00 (local) of ISO week w of year y
+function isoWeekStart(y, w) {
+  const d = new Date(y, 0, 4), dow = d.getDay() || 7;
+  d.setDate(d.getDate() - dow + 1 + (w - 1) * 7);
+  return d;
+}
 // the period as the toolbar names it: "Last 2 h", "Today", "Week 50 · 2026", "March 2026", dates
 function periodTitle() {
   return per ? perLabel(per) : ({ today: "Today", "2h": "Last 2 h", "8h": "Last 8 h", "24h": "Last 24 h", "7d": "Last 7 days" })[range] || "Period";
@@ -2007,7 +2032,7 @@ async function planCalc() {
   const at = (ts) => ts ? ` (around ${new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} if started now)` : "";
   const nd = (d.no_data.length ? `<small>⚠ No completed parts yet for ${d.no_data.map(esc).join(", ")}: their tools are not included.</small>` : "")
     + (d.no_tools.length ? `<small>ℹ ${d.no_tools.map(esc).join(", ")}: uses no tools with tool life from the control, so it doesn't count here.</small>` : "");
-  const used = (t) => t.used_in.map((i) => esc((d.items[i - 1] || {}).program || "#" + i)).join(", ");
+  const used = (t) => [...new Set(t.used_in.map((i) => (d.items[i - 1] || {}).program || "#" + i))].map(esc).join(", ");
   let v;
   if (!d.tools.length) v = `<div class="pverdict bad">No tool with a life from the control is used in these programs.${nd}</div>`;
   else if (d.fits) v = `<div class="pverdict">✅ <b>Fits:</b> every tool has enough life left for this plan.${nd}</div>`;

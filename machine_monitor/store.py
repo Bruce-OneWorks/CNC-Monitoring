@@ -946,9 +946,12 @@ class Store:
             (by, bw), bv = max(before.items(), key=lambda kv: sum(kv[1].values()))
             out["best"] = {"year": by, "week": bw, "hours": round(sum(bv.values()) / 3600, 1)}
             out["record"] = len(before) >= self.WEEK_MIN_HISTORY and out["hours"] > out["best"]["hours"]
-        for m, sec in this.items():
+        # every machine with running hours this week or in an earlier week (the machine view shows its best
+        # week even when it hasn't run yet this week)
+        for m in set(this) | {m for v in before.values() for m in v}:
+            sec = this.get(m, 0.0)
             mine = [(k, v[m]) for k, v in before.items() if v.get(m)]
-            r = {"hours": round(sec / 3600, 1), "best": None, "record": False}
+            r = {"hours": round(sec / 3600, 1), "best": None, "record": False, "weeks_before": len(mine)}
             if mine:
                 (by, bw), bv = max(mine, key=lambda kv: kv[1])
                 r["best"] = {"year": by, "week": bw, "hours": round(bv / 3600, 1)}

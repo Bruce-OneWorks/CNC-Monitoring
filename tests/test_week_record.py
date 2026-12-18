@@ -53,3 +53,14 @@ def test_week_start_is_monday_midnight():
     lt = time.localtime(s)
     assert (lt.tm_year, lt.tm_mon, lt.tm_mday, lt.tm_hour, lt.tm_wday) == (2026, 11, 30, 0, 0)
     assert datetime.date.fromtimestamp(t).isocalendar()[1] == 49
+
+
+def test_machine_best_week_without_hours_this_week(tmp_path):
+    # a machine that hasn't run yet this week still gets its best earlier week (for the machine view)
+    st, w, now = _setup(tmp_path, 20)
+    st.register_machine("m3", "M3", "sim")
+    _run(st, "m3", w - WEEK + 3 * 86400, 12)
+    m3 = st.week_record(now)["machines"]["m3"]
+    best_iso = datetime.date.fromtimestamp(w - WEEK + 3 * 86400).isocalendar()
+    assert m3["hours"] == 0.0 and not m3["record"] and m3["weeks_before"] == 1
+    assert m3["best"] == {"year": best_iso[0], "week": best_iso[1], "hours": 12.0}

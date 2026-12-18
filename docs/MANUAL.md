@@ -88,6 +88,9 @@ with a 🏆 and a little confetti rains over the screen – and every machine th
 
 <img src="images/week-record.png" alt="A new week record">
 
+Each machine's own best week is in its machine view, under the title of the period card: "🏆 Best week:
+41.3 h running · week 46 · this week 28.7 h so far". Click the week to open it as the period.
+
 ## Needs attention
 
 <img src="images/needs-attention.png" alt="Needs attention and tool life coming up" width="700">
