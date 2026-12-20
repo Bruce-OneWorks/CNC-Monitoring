@@ -6,7 +6,7 @@ import threading
 import pytest
 
 from machine_monitor.drivers import make_driver
-from machine_monitor.drivers.haas_mdc import map_mode, map_status, parse_answer, parse_q500
+from machine_monitor.drivers.haas_mdc import map_mode, map_status, parse_answer, parse_q500, parse_q600
 from machine_monitor.model import ExecState, Mode
 
 
@@ -287,3 +287,123 @@ def test_haas_port_of_the_other_connection_is_explained():
     assert haas_port_hint({**m, "protocol": "mtconnect"}) == ""
     assert _target(m) == ("192.168.1.50", 5051)
     assert _target({**m, "protocol": "mtconnect"}) == ("192.168.1.50", 8082)
+
+
+def test_parse_q600():
+    # NGC 2-field responses
+    assert parse_q600(["MACRO", "24.323"], 3023) == 24.323
+    assert parse_q600(["MACRO", "?", "Q6004115"], 4115) is None
+    assert parse_q600(["MACRO", "4115.0"], 4115) == 4115.0
+    # Classic Haas 3-field responses (variable number echoed in field 1)
+    assert parse_q600(["MACRO", "3023", "24.323"], 3023) == 24.323
+    assert parse_q600(["MACRO", "4115", "2020.000000"], 4115) == 2020.0
+    assert parse_q600(["ACRO", "4115", "2020.0"], 4115) == 2020.0
+    assert parse_q600(["MACRO", "#4115", "2020.0"], 4115) == 2020.0
+    assert parse_q600(["MACRO", "4115", "4115.0"], 4115) == 4115.0
+    # Unreadable, mismatched variable, or non-macro responses
+    assert parse_q600(["MACRO", "4115", "?"], 4115) is None
+    assert parse_q600(["MACRO", "4115", ""], 4115) is None
+    assert parse_q600(["MACRO", "3023", "24.323"], 4115) is None
+    assert parse_q600(["STATUS", "BUSY"], 3023) is None
+
+
+def test_classic_q600_three_fields_and_warmup(monkeypatch):
+    """Classic Haas echoes the variable number in Q600 field 1 ('MACRO, 3023, <value>').
+    Reading field 1 caused #4115 to always read O04115 and #3023 to look stuck (false PAUSED)."""
+    import machine_monitor.drivers.haas_mdc as mdc
+    from machine_monitor.engine import Cycle, CycleEngine, EngineConfig
+    from machine_monitor.settings import name_to_pattern
+
+    clock = {"t": 2_000_000.0}
+    monkeypatch.setattr(mdc.time, "time", lambda: clock["t"])
+    answers = {
+        "Q100": "SERIAL NUMBER, 1234567",
+        "Q104": "MODE, (MEM)",
+        "Q201": "USING TOOL, 1",
+        "Q402": "M30 #1, 100",
+        "Q500": "PROGRAM, O002020, IDLE, PARTS, 100",
+        "Q600 3023": "MACRO, 3023, 0.0",
+        "Q600 3024": "MACRO, 3024, 1200.0",
+        "Q600 4115": "MACRO, 4115, 2020.000000",
+    }
+    f = FakeHaas(answers, classic=True)
+    try:
+        d = drv(f.port)
+        d.connect()
+        assert d.prefix == ""
+        s = d.read()
+        assert (s.exec_state, s.main_program, s.current_program) == (ExecState.IDLE, "O002020", "O002020")
+
+        # Running: timer advances, so state stays RUNNING past STOP_AFTER_S; current_program preserves O002020
+        f.answers["Q500"] = "STATUS, BUSY"
+        for i in range(1, 6):
+            clock["t"] += 1
+            f.answers["Q600 3023"] = f"MACRO, 3023, {float(i)}"
+            s = d.read()
+            assert s.exec_state == ExecState.RUNNING
+            assert s.main_program == "O002020"
+            assert s.current_program == "O002020"
+
+        # Genuine M00/M01 stop: timer stops advancing -> PAUSED
+        clock["t"] += 3
+        s = d.read()
+        assert s.exec_state == ExecState.PAUSED and "M00" in s.extra["stop"]
+
+        # Reconnect mid-run (Q500 never returned a program name): #4115 latches O02020, not O04115
+        d2 = drv(f.port)
+        d2.connect()
+        f.answers["Q600 3023"] = "MACRO, 3023, 10.0"
+        s2 = d2.read()
+        assert s2.main_program is None and s2.current_program == "O02020"
+        d2.close()
+
+        # Feed into CycleEngine with both legacy pattern and new Settings pattern
+        for pat in (r"^O?02020$", name_to_pattern("2020")):
+            d3 = drv(f.port)
+            d3.connect()
+            eng = CycleEngine("h1", EngineConfig(warmup_programs=[pat]),
+                              has_completion_signal=d3.completion_counter)
+            cycles = []
+            f.answers["Q500"] = "STATUS, BUSY"
+            for i in range(11, 21):
+                clock["t"] += 1
+                f.answers["Q600 3023"] = f"MACRO, 3023, {float(i)}"
+                cycles.extend(e for e in eng.update(d3.read()) if isinstance(e, Cycle))
+                assert eng.raw_state.value == "WARMUP"
+            assert eng.state.value == "WARMUP"
+            assert eng.cycle is None
+            # M30 increments part counter at end of warm-up: no cycle, no part
+            clock["t"] += 1
+            f.answers["Q500"] = "PROGRAM, O002020, IDLE, PARTS, 101"
+            f.answers["Q402"] = "M30 #1, 101"
+            cycles.extend(e for e in eng.update(d3.read()) if isinstance(e, Cycle))
+            assert cycles == []
+            f.answers["Q402"] = "M30 #1, 100"
+            d3.close()
+        d.close()
+    finally:
+        f.close()
+
+
+def test_part_timer_stuck_at_zero_does_not_pause(monkeypatch):
+    """If #3023 always returns 0.0 (never seen advancing), do not falsely mark BUSY as PAUSED."""
+    import machine_monitor.drivers.haas_mdc as mdc
+    clock = {"t": 3_000_000.0}
+    monkeypatch.setattr(mdc.time, "time", lambda: clock["t"])
+    answers = {
+        **BASE,
+        "Q500": "STATUS BUSY",
+        "Q600 3023": "MACRO, 0.0",
+        "Q600 3024": "MACRO, 30.0",
+        "Q600 4115": "MACRO, 1234.0",
+    }
+    f = FakeHaas(answers)
+    try:
+        d = drv(f.port)
+        d.connect()
+        for _ in range(5):
+            clock["t"] += 1
+            assert d.read().exec_state == ExecState.RUNNING
+        d.close()
+    finally:
+        f.close()

@@ -12,7 +12,8 @@ and asks one question at a time:
     ?Q104  -> MODE, MEM                             (MEM, MDI, MDI_JOG / MEM_JOG = handle jog, ZERO, STARTUP_MODE
                                                      = power-up homing, ...)
     ?Q201  -> USING TOOL, 4
-    ?Q600 n -> MACRO, 24.323                        (macro / system variable n; "MACRO, ?, ..." if not readable)
+    ?Q600 n -> MACRO, 24.323                        (macro / system variable n; classic: MACRO, n, 24.323;
+                                                     "MACRO, ?, ..." if not readable)
 Commands end with a newline (NGC: "?Q500\n"); the classic control gets CR LF.
 An unknown command is answered with "?, ?Q105". Answers start with ">" and end with CR LF; the classic control
 wraps them in STX (0x02) ... ETB (0x17). Nothing is ever written: no E-commands (those write macro variables).
@@ -46,6 +47,7 @@ Verified on a VF-3SS, NGC 100.22 (2026-12-10, docs/HAAS_TEST_PLAN.md):
 """
 from __future__ import annotations
 
+import re
 import socket
 import time
 
@@ -98,6 +100,30 @@ def map_mode(mode: str | None) -> Mode:
     return Mode.MANUAL
 
 
+def parse_q600(fields: list[str], var: int) -> float | None:
+    """Parse a Q600 <var> answer.
+    NGC: 'MACRO, 24.323' (2 fields) or 'MACRO, ?, Q6004115' (unreadable).
+    Classic Haas: 'MACRO, 3023, 24.323' (3 fields: variable number echoed in field 1; older builds: 'ACRO')."""
+    if len(fields) < 2 or "ACRO" not in fields[0].upper():
+        return None
+    if len(fields) >= 3:
+        if fields[1].lstrip("#") != str(var):
+            return None
+        raw = fields[2]
+    else:
+        raw = fields[1]
+    try:
+        return float(raw)
+    except ValueError:
+        return None
+
+
+def _o_number(name: str | None) -> int | None:
+    """'O002020' / 'O02020' / '2020' -> 2020; None when not an O-number."""
+    m = re.fullmatch(r"[Oo]?0*(\d+)", (name or "").strip())
+    return int(m.group(1)) if m else None
+
+
 def parse_q500(fields: list[str]) -> dict:
     """PROGRAM, O01234, IDLE, PARTS, 380  |  STATUS BUSY  |  STATUS, BUSY  ->  {program, status, parts}
     (missing = not in it)."""
@@ -134,6 +160,7 @@ class HaasMdcDriver(Driver):
         self.q402 = None                           # None = not tried yet, False = this control doesn't know Q402
         self.q600 = None                           # None = not tried yet, False = this control doesn't know Q600
         self._timer = None                         # (part timer #3023, when it last changed) while BUSY
+        self._timer_works = False                  # True once #3023 has been seen advancing
         self._last_cycle = None                    # macro #3024 at the previous poll
         self._ended_at = None                      # part timer value when a program end (M30/Reset) was seen
 
@@ -153,6 +180,7 @@ class HaasMdcDriver(Driver):
                               f"(Setting 143 must be {port}) ({e})") from e
         self.buf = b""
         self._timer = self._last_cycle = self._ended_at = None
+        self._timer_works = False
         prefixes = [self.prefix] if self.prefix is not None else ["?", ""]
         unknown = 0
         for p in prefixes:
@@ -271,9 +299,12 @@ class HaasMdcDriver(Driver):
 
         # M00 / M01 / #3006: Q500 stays BUSY, but the part timer stops counting
         if exec_state == ExecState.RUNNING and t is not None:
-            if self._timer is None or t != self._timer[0]:
+            if self._timer is None:
                 self._timer = (t, now)
-            elif now - self._timer[1] >= STOP_AFTER_S:
+            elif t != self._timer[0]:
+                self._timer = (t, now)
+                self._timer_works = True
+            elif (self._timer_works or t > 0) and now - self._timer[1] >= STOP_AFTER_S:
                 exec_state = ExecState.PAUSED
                 extra["stop"] = "program stop (M00 / M01)"
         else:
@@ -297,8 +328,9 @@ class HaasMdcDriver(Driver):
             prog = None
         cur = prog
         o = macros.get(LAST_O)
-        if o and exec_state in (ExecState.RUNNING, ExecState.PAUSED) and mode != Mode.MDI:
-            cur = f"O{int(o):05d}"                 # the program running now (sub-programs included)
+        if o and int(o) > 0 and exec_state in (ExecState.RUNNING, ExecState.PAUSED) and mode != Mode.MDI:
+            n = int(o)
+            cur = prog if prog and _o_number(prog) == n else f"O{n:05d}"
         return Sample(ts=now, online=True, exec_state=exec_state, mode=mode,
                       alarm=exec_state == ExecState.ALARM, main_program=prog, current_program=cur,
                       part_count=self.last["parts"], tool=self.last["tool"], extra=extra,
@@ -317,10 +349,9 @@ class HaasMdcDriver(Driver):
                 self.q600 = False
                 return out
             self.q600 = True
-            try:
-                out[v] = float(a[1])
-            except (IndexError, ValueError):     # "MACRO, ?, Q6004115": not readable on this control
-                pass
+            val = parse_q600(a, v)
+            if val is not None:
+                out[v] = val
         return out
 
     # ---- --probe -----------------------------------------------------------------------------------------
