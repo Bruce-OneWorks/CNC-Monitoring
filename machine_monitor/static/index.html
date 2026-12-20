@@ -249,9 +249,18 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 .xdlgb { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 /* settings */
 #setDlg { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text);
-  width: min(860px, 96vw); max-height: 92vh; padding: 18px 22px; box-sizing: border-box; overflow: hidden; }
+  width: min(1060px, 96vw); height: min(780px, 92vh); max-height: 92vh; padding: 18px 22px; box-sizing: border-box; overflow: hidden; }
 #setDlg[open] { display: flex; flex-direction: column; }
-#setBody { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding-right: 4px; }
+/* categories on the left, the chosen page on the right */
+.setmain { display: flex; gap: 22px; min-height: 0; flex: 1 1 auto; }
+#setNav { flex: 0 0 180px; display: flex; flex-direction: column; gap: 2px; padding-right: 14px; border-right: 1px solid var(--border); }
+#setNav[hidden] { display: none; }
+#setNav button { font: inherit; text-align: left; border: 0; background: none; color: var(--text); padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+#setNav button:hover { background: var(--grid); }
+#setNav button[aria-current] { background: var(--text); color: var(--surface); }
+#setNav .out { margin-top: auto; color: var(--text2); }
+#setPage { overflow-y: auto; min-width: 0; min-height: 0; flex: 1 1 auto; padding-right: 4px; }
+#setPage > h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
 #setDlg::backdrop { background: rgba(0,0,0,.35); }
 .sethd { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
 .sethd h2 { margin: 0; }
@@ -282,7 +291,14 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 #setDlg td { padding: 7px 8px; border-bottom: 1px solid var(--grid); }
 #setDlg td.r { text-align: right; }
 .slogin { display: grid; gap: 10px; max-width: 340px; margin: 10px 0; }
-@media (max-width: 700px) { .sgrid { grid-template-columns: 1fr; } .swait { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 700px) {
+  .sgrid { grid-template-columns: 1fr; } .swait { grid-template-columns: 1fr 1fr; }
+  #setDlg { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; padding: 14px; border-radius: 0; }
+  .setmain { flex-direction: column; gap: 12px; }
+  #setNav { flex: none; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); padding: 0 0 8px; }
+  #setNav button { white-space: nowrap; padding: 6px 9px; }
+  #setNav .out { margin: 0 0 0 auto; }
+}
 .card .tlife { margin-top: 8px; font-size: 12px; color: var(--text2); padding: 3px 8px; border-radius: 6px;
   background: var(--surface2, rgba(127,127,127,.08)); display: inline-block; }
 .card .tlife .eta { white-space: nowrap; }
@@ -512,9 +528,10 @@ tr.sel { background: var(--grid); }
     <div class="xdlgb"><button value="cancel" class="btn sec">Cancel</button><button value="ok" class="btn" id="xDlgOk">Replace</button></div>
   </form></dialog>
 
-  <dialog id="setDlg" aria-labelledby="setTitle">
-    <div class="sethd"><h2 id="setTitle">Settings</h2><button type="button" class="xib" id="setClose" aria-label="Close">✕</button></div>
-    <div id="setBody"></div>
+  <dialog id="setDlg" aria-labelledby="setHead">
+    <div class="sethd"><h2 id="setHead">Settings</h2><button type="button" class="xib" id="setClose" aria-label="Close">✕</button></div>
+    <div class="setmain"><nav id="setNav" aria-label="Settings" hidden></nav>
+      <div id="setPage"><h3 id="setTitle"></h3><div id="setBody"></div></div></div>
   </dialog>
 
   <section class="panel" id="toolsPanel" hidden>
@@ -2305,7 +2322,7 @@ refreshAll().then(() => {
 });
 
 // ----------------------------------------------------------------- settings (machines, wait rules)
-const SET = { token: sessionStorage.getItem("mmAdmin") || "", data: null, edit: null };
+const SET = { token: sessionStorage.getItem("mmAdmin") || "", data: null, edit: null, cat: "machines", page: 0, dirty: false };
 async function sapi(path, body) {
   const r = await fetch(path, body === undefined ? { headers: { "X-Admin-Token": SET.token } }
     : { method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Token": SET.token }, body: JSON.stringify(body) });
@@ -2320,17 +2337,46 @@ function setMsg(text, kind) {
   if (!el) { el = document.createElement("div"); el.className = "smsg"; setBody.appendChild(el); }
   el.className = "smsg " + (kind || ""); el.textContent = text || "";
 }
-async function openSettings() {
+// The categories on the left. A new one is a line here plus a function that fills the page (start it with setPage).
+const SETCATS = [
+  { key: "machines", label: "Machines", show: () => loadMachines() },
+  { key: "notify", label: "E-mail notifications", show: () => showNotify() },
+];
+function renderNav() {
+  const nav = $("#setNav"); nav.hidden = !SET.token;
+  nav.innerHTML = SETCATS.map((c) => `<button type="button" data-cat="${c.key}" ${c.key === SET.cat ? 'aria-current="page"' : ""}>${esc(c.label)}</button>`).join("") +
+    `<button type="button" class="out" id="sLogout">Log out</button>`;
+  nav.querySelectorAll("[data-cat]").forEach((b) => b.onclick = () => { if (leaveOk()) goSettings(b.dataset.cat); });
+  $("#sLogout").onclick = async () => { if (!leaveOk()) return;
+    try { await sapi("api/admin/logout", {}); } catch (e) {} SET.token = ""; sessionStorage.removeItem("mmAdmin"); $("#setDlg").close(); };
+}
+// Starts a page. Returns a check whether that page is still the one on screen: an answer from the monitor can
+// arrive after somebody has moved on, and must not end up on another page.
+function setPage(title) {
+  $("#setTitle").textContent = title; $("#setPage").scrollTop = 0; SET.dirty = false;
+  const n = ++SET.page; return () => SET.page === n;
+}
+function leaveOk() {
+  if (SET.dirty && !confirm("You have changes that are not saved. Leave this page without saving?")) return false;
+  SET.dirty = false; return true;
+}
+function goSettings(cat) { SET.cat = cat; renderNav(); return SETCATS.find((c) => c.key === cat).show(); }
+function openSettings() {
   if (!$("#setDlg").open) $("#setDlg").showModal();
-  if (!SET.token) return showLogin();
-  try { SET.data = await sapi("api/settings"); showList(); }
-  catch (e) { if (e.login) showLogin(); else { setBody.innerHTML = ""; setMsg(e.message, "err"); } }
+  return SET.token ? goSettings(SET.cat) : showLogin();
+}
+async function loadMachines() {
+  const here = setPage("Machines"); setBody.innerHTML = `<p class="hint">Reading …</p>`;
+  try { const d = await sapi("api/settings"); if (!here()) return; SET.data = d; showList(); }
+  catch (e) { if (!here()) return; if (e.login) showLogin(); else { setBody.innerHTML = ""; setMsg(e.message, "err"); } }
 }
 async function showLogin() {
-  $("#setTitle").textContent = "Settings";
+  const here = setPage("Log in"); renderNav(); setBody.innerHTML = "";
   const st = await fetch("api/admin").then((r) => r.json()).catch(() => ({}));
+  if (!here()) return;
   if (st.available === false) { setBody.innerHTML = `<p>Settings are not available in this version.</p>`; return; }
   const first = !st.password_set;
+  if (first) $("#setTitle").textContent = "Choose an admin password";
   setBody.innerHTML = `<form class="slogin" id="sLogin" autocomplete="off">
     ${first ? `<p style="margin:0">Choose an admin password for this page. Everyone who changes machines needs it.
       Forgotten? Run <b>tools\\reset_admin_pi.bat</b> on the PC (or <code>python run.py --set-admin-password</code> on the monitor).</p>` :
@@ -2352,7 +2398,7 @@ async function showLogin() {
 const ctlLabel = (id) => (SET.data.controls.find((c) => c.id === id) || {}).label || String(id || "").toUpperCase();
 const xferLabel = { off: "off", read: "browse + fetch", send: "browse + fetch + send" };
 function showList() {
-  $("#setTitle").textContent = "Machines";
+  setPage("Machines");
   const ms = SET.data.machines;
   setBody.innerHTML = `<p class="hint" style="margin:0 0 10px">Changes are saved in ${esc(SET.data.config)} on the monitor (comments in it are kept).
     Only the machine you change reconnects; the others keep running.</p>
@@ -2362,23 +2408,20 @@ function showList() {
       <td>${esc(m.values.transfer ? xferLabel[m.values.transfer] : "-")}</td><td>${m.wait.length || ""}</td>
       <td class="r"><button type="button" class="btn sec" data-edit="${i}">Edit</button></td></tr>`).join("") ||
       `<tr><td colspan="6" class="hint">No machines yet.</td></tr>`}</tbody></table>
-    <div class="sbar"><button type="button" class="btn" id="sAdd">+ Add machine</button>
-      <button type="button" class="btn sec" id="sNotify">✉ E-mail notifications</button><span class="spacer"></span>
-      <button type="button" class="btn sec" id="sLogout">Log out</button></div>`;
+    <div class="sbar"><button type="button" class="btn" id="sAdd">+ Add machine</button></div>`;
   setBody.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => showEdit(ms[+b.dataset.edit]));
   $("#sAdd").onclick = () => {
     let n = ms.length + 1; while (ms.some((m) => m.id === "m" + n)) n++;
     showEdit({ id: "m" + n, control: "fanuc", values: {}, wait: [], other: [], isNew: true });
   };
-  $("#sNotify").onclick = () => showNotify();
-  $("#sLogout").onclick = async () => { try { await sapi("api/admin/logout", {}); } catch (e) {} SET.token = ""; sessionStorage.removeItem("mmAdmin"); $("#setDlg").close(); };
 }
 // ---- e-mail notifications (data/notify.json on the monitor)
 async function showNotify() {
-  $("#setTitle").textContent = "E-mail notifications";
+  const here = setPage("E-mail notifications");
   setBody.innerHTML = `<p class="hint">Reading …</p>`;
   let d;
-  try { d = await sapi("api/notify"); } catch (e) { setBody.innerHTML = `<p class="smsg err">${esc(e.message)}</p>`; return; }
+  try { d = await sapi("api/notify"); if (!here()) return; }
+  catch (e) { if (!here()) return; if (e.login) return showLogin(); setBody.innerHTML = `<p class="smsg err">${esc(e.message)}</p>`; return; }
   if (!d.available) { setBody.innerHTML = `<p class="hint">Not available on this monitor.</p>`; return; }
   const c = d.settings;
   const num = (k, lbl, help) => `<label for="n_${k}">${lbl}</label><div><input type="number" min="0" id="n_${k}" value="${esc(c[k])}">${help ? `<div class="shelp">${help}</div>` : ""}</div>`;
@@ -2419,8 +2462,7 @@ async function showNotify() {
         ${c.password.set ? `<label class="shelp"><input type="checkbox" id="n_password_clear"> remove the stored password</label>` : ""}</div>
     </div></details>
     <div class="sbar"><button type="button" class="btn" id="nSave">Save</button>
-      <button type="button" class="btn sec" id="nTest">Send test e-mail</button><span class="spacer"></span>
-      <button type="button" class="btn sec" id="nBack">‹ Machines</button></div>
+      <button type="button" class="btn sec" id="nTest">Send test e-mail</button></div>
     <h3 class="dh" style="margin-top:16px">Last e-mails</h3>
     <div class="scroll"><table><thead><tr><th>When</th><th>Machine</th><th>Subject</th><th>Result</th></tr></thead><tbody id="nLog"></tbody></table></div>`;
   const logRows = (log) => (log || []).map((r) => `<tr><td>${when(r.ts)}</td><td>${esc(r.machine_id || "")}</td><td>${esc(r.subject || "")}</td>
@@ -2428,7 +2470,7 @@ async function showNotify() {
   $("#nLog").innerHTML = logRows(d.log);
   setBody.querySelector("details.sadv").addEventListener("toggle", (ev) => {
     if (ev.target.open) ev.target.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
-  const refreshLog = async () => { try { $("#nLog").innerHTML = logRows((await sapi("api/notify")).log); } catch (e) {} };
+  const refreshLog = async () => { try { const n = await sapi("api/notify"); if (here()) $("#nLog").innerHTML = logRows(n.log); } catch (e) {} };
   const read = () => {
     const o = {};
     for (const k of Object.keys(c)) {
@@ -2441,17 +2483,17 @@ async function showNotify() {
     o.work_days = [...setBody.querySelectorAll("[data-day]")].filter((x) => x.checked).map((x) => x.dataset.day).join(",");
     return o;
   };
-  $("#nBack").onclick = () => showList();
   $("#nSave").onclick = async () => {
-    try { await sapi("api/settings/notify", read()); setMsg("Saved.", "ok"); refreshLog(); } catch (e) { setMsg(e.message, "err"); }
+    try { await sapi("api/settings/notify", read()); if (!here()) return; SET.dirty = false; setMsg("Saved.", "ok"); refreshLog(); }
+    catch (e) { if (!here()) return; if (e.login) return showLogin(); setMsg(e.message, "err"); }
   };
   $("#nTest").onclick = async () => {
     setMsg("Sending …");
     try {
-      const r = await sapi("api/settings/notify-test", read());
+      const r = await sapi("api/settings/notify-test", read()); if (!here()) return;
       setMsg(r.result === "sent" ? `Test e-mail sent via ${r.host} - check the inbox (and spam).` : `Not sent: ${r.result}`, r.result === "sent" ? "ok" : "err");
       refreshLog();
-    } catch (e) { setMsg(e.message, "err"); }
+    } catch (e) { if (!here()) return; if (e.login) return showLogin(); setMsg(e.message, "err"); }
   };
 }
 function fieldHtml(f, m) {
@@ -2491,9 +2533,10 @@ function readWait() {
   return [...setBody.querySelectorAll(".swait")].map((row) => Object.fromEntries(
     [...row.querySelectorAll("[data-w]")].map((el) => [el.dataset.w, el.value]))).filter((r) => r.value.trim());
 }
-function showEdit(m) {
+function showEdit(m, changed = false) {
   SET.edit = m;
-  $("#setTitle").textContent = m.isNew ? "Add machine" : `Edit ${m.values.name || m.id}`;
+  const here = setPage(m.isNew ? "Add machine" : `Edit ${m.values.name || m.id}`);
+  SET.dirty = changed;                          // drawn again with another control type: still not saved
   const fields = SET.data.fields.filter((f) => !f.controls || f.controls.includes(m.control));
   const main = fields.filter((f) => ["name", "host", "protocol", "port", "enabled", "username", "password", "security", "serial", "access_code"].includes(f.key));
   const warm = fields.filter((f) => f.key === "warmup_programs");
@@ -2522,36 +2565,43 @@ function showEdit(m) {
       ${m.isNew ? "" : `<button type="button" class="btn danger" id="sDel">Remove machine</button>`}</div>
     <div id="sOut"></div>`;
   const keep = () => { const { vals } = readFields(m); Object.assign(m.values, vals); m.wait = readWait(); if (m.isNew) m.id = $("#sId").value.trim(); };
-  $("#sCtl").onchange = () => { keep(); m.control = $("#sCtl").value; showEdit(m); };
-  if ($("#sf_protocol")) $("#sf_protocol").onchange = () => { keep(); showEdit(m); };   // Haas: port placeholder
-  $("#sWaitAdd").onclick = () => { $("#sWait").insertAdjacentHTML("beforeend", waitRow({ reason: "robot", action: "pause" })); bindWait(); $("#sWait").lastElementChild.querySelector("input").focus(); };
-  const bindWait = () => setBody.querySelectorAll("[data-wdel]").forEach((b) => b.onclick = () => b.parentElement.remove());
+  $("#sCtl").onchange = () => { keep(); m.control = $("#sCtl").value; showEdit(m, true); };
+  if ($("#sf_protocol")) $("#sf_protocol").onchange = () => { keep(); showEdit(m, true); };   // Haas: port placeholder
+  $("#sWaitAdd").onclick = () => { SET.dirty = true; $("#sWait").insertAdjacentHTML("beforeend", waitRow({ reason: "robot", action: "pause" })); bindWait(); $("#sWait").lastElementChild.querySelector("input").focus(); };
+  const bindWait = () => setBody.querySelectorAll("[data-wdel]").forEach((b) => b.onclick = () => { SET.dirty = true; b.parentElement.remove(); });
   bindWait();
   const payload = () => { const { vals, clear } = readFields(m); return { id: m.isNew ? $("#sId").value.trim() : m.id, new: !!m.isNew, control: $("#sCtl").value, values: vals, clear, wait: readWait() }; };
   const out = (html) => { $("#sOut").innerHTML = html; $("#sOut").scrollIntoView({ block: "nearest" }); };
-  $("#sBack").onclick = () => openSettings();
+  $("#sBack").onclick = () => { if (leaveOk()) goSettings("machines"); };
   $("#sTest").onclick = async () => {
     const b = $("#sTest"); b.disabled = true; out(`<p class="smsg">Connecting… (up to 25 s)</p>`);
-    try { const r = await sapi("api/settings/test", payload());
+    try { const r = await sapi("api/settings/test", payload()); if (!here()) return;
       out(`<pre>${esc(r.lines.join("\n"))}</pre><p class="smsg ${r.ok ? "ok" : "err"}">${r.ok ? "Connection works." : "No working connection."}</p>`); }
-    catch (e) { if (e.login) return showLogin(); out(`<p class="smsg err">${esc(e.message)}</p>`); }
+    catch (e) { if (!here()) return; if (e.login) return showLogin(); out(`<p class="smsg err">${esc(e.message)}</p>`); }
     b.disabled = false;
   };
   $("#sSave").onclick = async () => {
     const b = $("#sSave"); b.disabled = true;
     try { const r = await sapi("api/settings/machine", payload());
-      SET.data = await sapi("api/settings"); showList();
-      setMsg(r.changed === false ? "Nothing changed." : "Saved - the machine reconnects with the new settings.", "ok"); refreshAll();
-    } catch (e) { if (e.login) return showLogin(); out(`<p class="smsg err">${esc(e.message)}</p>`); b.disabled = false; }
+      refreshAll(); if (!here()) return;
+      const d = await sapi("api/settings"); if (!here()) return;
+      SET.data = d; showList();
+      setMsg(r.changed === false ? "Nothing changed." : "Saved - the machine reconnects with the new settings.", "ok");
+    } catch (e) { if (!here()) return; if (e.login) return showLogin(); out(`<p class="smsg err">${esc(e.message)}</p>`); b.disabled = false; }
   };
   if ($("#sDel")) $("#sDel").onclick = async () => {
     if (!confirm(`Remove ${m.values.name || m.id} from the monitor? It disappears from the dashboard; its history stays in the database and comes back if a machine with ID ${m.id} is added again.`)) return;
-    try { await sapi("api/settings/delete", { id: m.id }); SET.data = await sapi("api/settings"); showList(); setMsg("Machine removed.", "ok"); refreshAll(); }
-    catch (e) { if (e.login) return showLogin(); out(`<p class="smsg err">${esc(e.message)}</p>`); }
+    try { await sapi("api/settings/delete", { id: m.id }); refreshAll(); if (!here()) return;
+      const d = await sapi("api/settings"); if (!here()) return; SET.data = d; showList(); setMsg("Machine removed.", "ok"); }
+    catch (e) { if (!here()) return; if (e.login) return showLogin(); out(`<p class="smsg err">${esc(e.message)}</p>`); }
   };
 }
 $("#setBtn").onclick = openSettings;
-$("#setClose").onclick = () => $("#setDlg").close();
+$("#setClose").onclick = () => { if (leaveOk()) $("#setDlg").close(); };
+// Esc: asked at the key press, because browsers don't always let a page stop the closing itself ("cancel")
+$("#setDlg").addEventListener("keydown", (e) => { if (e.key === "Escape" && !leaveOk()) e.preventDefault(); });
+$("#setDlg").addEventListener("cancel", (e) => { if (!leaveOk()) e.preventDefault(); });
+setBody.addEventListener("input", () => { if (SET.token) SET.dirty = true; });
 setInterval(refreshLive, 3000);
 setInterval(() => refreshAll(true), 30000);
 setInterval(() => overview && renderCards(), 1000);

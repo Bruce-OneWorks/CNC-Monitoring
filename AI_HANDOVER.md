@@ -672,6 +672,11 @@ both connections and fed each into a CycleEngine. The plan has every test and th
   wait rules, program transfer mode and a *Test connection* (connect + one read with the form's values, 25 s
   limit, one test at a time). API: `GET /api/admin`, `POST /api/admin/{setup,login,logout}`, `GET /api/settings`,
   `POST /api/settings/{machine,delete,test}` with header `X-Admin-Token`.
+- Layout (2026-12-20): categories in a left-hand pane (`#setNav`; a row on top on a phone), the page itself in `#setBody`.
+  A new category = one line in `SETCATS` + a function that fills the page. Start that function with
+  `const here = setPage(title)` and check `here()` after every `await`: the pane makes it possible to move on while
+  the monitor is still answering. `SET.dirty` is set by any input in `#setBody`; `leaveOk()` asks before it is lost
+  (other category, Back, Log out, ✕, Esc). Clear it after a successful save.
 - **config.toml stays the only config** (user's choice). `config_edit` changes only the lines of the edited
   machine: values are replaced in place (comment and its column kept), new keys go after the machine's last
   key, wait rules are rewritten as `[[machine.wait]]` tables at the end of the block, a new machine is appended

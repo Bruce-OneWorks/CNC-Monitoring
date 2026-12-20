@@ -102,7 +102,7 @@ monitor itself.
 
 ## 6. Add your machines
 
-In **⚙ Settings** click **+ Add machine** and fill in:
+In **⚙ Settings** → **Machines** click **+ Add machine** and fill in:
 
 | Field | What to enter |
 |---|---|
@@ -202,7 +202,7 @@ Handy for the Pi (all in [`tools`](../tools/README.md)): `logs_pi.bat` (is it ru
 
 ## 10. E-mail when a machine needs someone
 
-In **⚙ Settings** → **✉ E-mail notifications**:
+In **⚙ Settings** → **E-mail notifications**:
 
 <img src="images/email-settings.png" alt="E-mail notification settings" width="700">
 

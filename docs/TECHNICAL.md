@@ -109,7 +109,8 @@ The program name the control is executing right now is **not** used to split cyc
 
 ## Settings page (machines in the browser)
 
-**⚙ Settings** (top right) adds, changes and removes machines: name, control, IP address/port, login, program
+**⚙ Settings** (top right) has its categories on the left: *Machines* and *E-mail notifications*. Leaving a page with
+unsaved changes asks first. *Machines* adds, changes and removes machines: name, control, IP address/port, login, program
 transfer (off / browse + fetch / + send), the control-specific options, and the *waiting for robot/operator*
 rules (type a program name such as `9021` or `LOAD_PRODUCT_0.H`; a regular expression also works).
 *Test connection* tries the values before saving. After *Save* only that machine reconnects; the others keep
@@ -127,7 +128,7 @@ running.
 - `[defaults]`, `[server]` and `[transfer]` (PIN, backups) are still edited in `config.toml` (restart needed).
 
 ### E-mail notifications
-Settings page → **✉ E-mail notifications**. One e-mail when a problem starts, not again while it lasts:
+Settings page → **E-mail notifications**. One e-mail when a problem starts, not again while it lasts:
 - **every new alarm** except the ones on the *Don't e-mail* list (so a new kind of problem is never missed); door / guard open alarms are skipped by default ("Skip door open");
   DMG `M:` messages are skipped by default; the same alarm at most once per cooldown (30 min);
 - **waiting for the robot / the operator** longer than N minutes (10), **offline** longer than N minutes (30).

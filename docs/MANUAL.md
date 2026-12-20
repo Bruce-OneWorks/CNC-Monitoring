@@ -225,7 +225,7 @@ everything works the same.
 
 ## E-mail notifications
 
-When it's set up (**⚙ Settings → ✉ E-mail notifications**, see [How to set up](SETUP.md#10-e-mail-when-a-machine-needs-someone)),
+When it's set up (**⚙ Settings → E-mail notifications**, see [How to set up](SETUP.md#10-e-mail-when-a-machine-needs-someone)),
 the monitor sends **one e-mail when a problem starts** – not again while it lasts:
 
 - **Every new alarm**, except door / guard open and the texts you put on the *Don't e-mail* list. The same alarm
@@ -243,7 +243,7 @@ and has a link to the machine on the dashboard. *Last e-mails* in the settings s
 
 Some waiting looks like running to the control: a robot handshake macro, a robot loading program between
 parts, or a message on the control that waits for an answer. You can tell the monitor about these per machine
-in **⚙ Settings → Edit**:
+in **⚙ Settings → Machines → Edit**:
 
 - **Waiting for robot / operator** – a program name (for example `9021` or `LOAD_PRODUCT.H`). While it runs,
   the machine shows *Waiting for robot* or *Waiting for operator*, and that time is not counted as machining.
