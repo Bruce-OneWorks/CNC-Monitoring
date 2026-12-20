@@ -165,13 +165,28 @@ o8_digit_program_numbers = false       # true if the control has 8-digit O-numbe
 # host = "192.168.1.60"
 #
 # Machine Data Collection (Q-commands), port = Setting 143 on the control (empty = 5051) - the classic
-# control, or an NGC without MTConnect. No alarm texts; only one program may connect to it at a time:
+# control, or an NGC without MTConnect. No native alarm texts, so on ALARM ON the driver infers common
+# hardware alarms from discrete inputs (#1000-#1063) compared against the healthy baseline, with a
+# "Control / Servo alarm" fallback. Only one program may connect to it at a time:
 # [[machine]]
 # id = "m16"
 # name = "ST-20"
 # control = "haas"
 # host = "192.168.1.61"       # classic control: the serial to Ethernet converter's IP
-#   test first with:  python run.py --probe <ip> --control haas   (shows both connections)
+# alarm_inputs = false        # optional: disable discrete-input alarm inference
+# alarm_macro = 520           # optional: staging variable your G-code / #3000 macros set before alarming
+# [machine.alarm_macro_texts]
+# 1015 = "Spindle load limit exceeded"
+# [[machine.alarm_inputs]]    # optional: override built-in Classic Mill mapping (var + normal/fault, or vars pair)
+# var = 1007
+# normal = 1                  # 1 = healthy, 0 = fault (omit to auto-learn baseline while idle/running)
+# code = "#1007"
+# text = "Emergency stop"
+# [[machine.alarm_inputs]]
+# vars = [1000, 1001]         # complementary switches: fault when both read the same state
+# code = "#1000/#1001"
+# text = "Tool changer fault (in/out switches)"
+#   test first with:  python run.py --probe <ip> --control haas   (shows both connections and #1000-#1031)
 
 # --- Bambu Lab (verified on X1C and H2D; P1S/P1P and A1 untested) - local MQTT over TLS, read-only ---------
 # Serial number: printer touchscreen -> Settings > Device
