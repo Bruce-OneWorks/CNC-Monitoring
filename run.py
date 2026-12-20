@@ -751,8 +751,10 @@ def main():
     notifier = None
     if not args.demo:
         notifier = Notifier(store, os.path.join(HERE, "data"), active=lambda: list(rt.workers)).start()
+    from machine_monitor.groups import Groups
+    groups = Groups(os.path.join(HERE, "data"), "groups.demo.json" if args.demo else "groups.json")
     srv = serve(store, host, port, rt.plc_jobs, rt.transfers, server.get("source_url"), rt.settings, defaults,
-                notifier)
+                notifier, groups=groups)
     logging.info("dashboard on http://%s:%d  (%d machines)", "localhost" if host == "0.0.0.0" else host, port,
                  len(workers))
     try:

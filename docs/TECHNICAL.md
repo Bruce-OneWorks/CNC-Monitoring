@@ -109,7 +109,7 @@ The program name the control is executing right now is **not** used to split cyc
 
 ## Settings page (machines in the browser)
 
-**⚙ Settings** (top right) has its categories on the left: *Machines* and *E-mail notifications*. *Save* at
+**⚙ Settings** (top right) has its categories on the left: *Machines*, *Machine groups* and *E-mail notifications*. *Save* at
 the bottom right stores the changes of all pages at once; a dot shows which pages have changes. *Machines* adds, changes and removes machines: name, control, IP address/port, login, program
 transfer (off / browse + fetch / + send), the control-specific options, and the *waiting for robot/operator*
 rules (type a program name such as `9021` or `LOAD_PRODUCT_0.H`; a regular expression also works).
@@ -126,6 +126,15 @@ running.
   the PC afterwards (your PC's version is kept as `config.toml.before_deploy`). If it was changed on both, the
   dashboard version wins and the deploy says so.
 - `[defaults]`, `[server]` and `[transfer]` (PIN, backups) are still edited in `config.toml` (restart needed).
+
+### Machine groups
+Settings page → **Machine groups**. Free lists of machines; a machine can be in any number of them. Each group is a tab on the
+dashboard with its own numbers, timeline, tables, CSV and week record. `?group=g1` in the address opens a group, for a screen in the shop.
+- A separate choice per machine says whether it counts in the numbers of *All machines* (running time, parts, running now, week record,
+  the combined row of the month view). It works for the past too: the numbers are added up when they are shown, nothing is stored.
+- Stored in `data/groups.json`, not in `config.toml`: a change reconnects no machine.
+- API: `GET /api/overview` has `groups`, `not_counted` and `week.groups`; `cycles`, `cycles.csv`, `programs` and `search` take `group=`.
+  With the admin password: `GET /api/groups`, `POST /api/settings/groups`.
 
 ### E-mail notifications
 Settings page → **E-mail notifications**. One e-mail when a problem starts, not again while it lasts:

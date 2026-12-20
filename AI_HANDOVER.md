@@ -78,6 +78,7 @@ add a test with the observed pattern first.
 | `machine_monitor/collector.py` | one thread per machine: driver -> engine -> store, reconnect with backoff |
 | `machine_monitor/store.py` | SQLite: `machines`, `state_segments`, `cycles` (auto-migrates new columns). Live status in memory, persisted once a minute (SD card friendly) |
 | `machine_monitor/web.py` | HTTP server + JSON API (`/api/overview`, `/timeline`, `/cycles`, `/programs`, `/search`, `/cycles.csv`) |
+| `machine_monitor/groups.py` | machine groups and which machines count in the numbers of all machines (see 5r) |
 | `machine_monitor/static/index.html` | the whole dashboard: vanilla JS + SVG, no external libraries |
 | `machine_monitor/drivers/*.py` | `siemens_opcua.py`, `heidenhain_lsv2.py`, `fanuc_focas.py` (ctypes), `dmg_mdc.py`, `haas_mdc.py`, `haas_mtconnect.py`, `mtconnect.py`, `bambu_mqtt.py` (stdlib TLS MQTT 3.1.1), `simulator.py` |
 | `config.example.toml` | all options with comments; copy to `config.toml` |
@@ -682,6 +683,9 @@ both connections and fed each into a CycleEngine. The plan has every test and th
   gave) and `bringBack()` shows it again; each machine form is a page of its own. `saveAll()` posts every changed page. One that is
   refused doesn't hold up the others: it stays changed and is opened with the reason. `closeOk()` asks before changes are lost
   (Cancel, ✕, Esc, Log out). An expired log in keeps them.
+- Questions use the page's own box, `await xDialog(title, html, okLabel, needPin, danger)` (the one from sending programs), not the browser's
+  `confirm()`. The text is HTML, so `esc()` every name in it. Only leaving or reloading the page still gives the browser's own question:
+  browsers don't allow anything else there.
 - **config.toml stays the only config** (user's choice). `config_edit` changes only the lines of the edited
   machine: values are replaced in place (comment and its column kept), new keys go after the machine's last
   key, wait rules are rewritten as `[[machine.wait]]` tables at the end of the block, a new machine is appended
@@ -768,3 +772,14 @@ on the Pi - CRLF would break bash) and CRLF for `*.bat`. New sites: `GETTING_STA
   Plans live in the page only (`PLANS[mid]`), not saved. Tests: tests/test_plan_run.py.
 - Cards: click the Running KPI to switch % <-> running hours (localStorage `mmRunHours`; `?running=hours|pct`).
 
+## 5r. Machine groups (2026-12-20)
+- `machine_monitor/groups.py`, `data/groups.json` (demo: `groups.demo.json`). Free groups, no levels (user's choice): a mill-turn can be in both
+  Mills and Lathes. **Not in config.toml on purpose**: `Runtime.reload` restarts a machine for any changed setting.
+- `not_counted` is per machine, not per group: with a machine in two groups a switch per group could contradict itself. It only concerns the
+  numbers of *All machines*; inside a group every machine counts. New machines count by default (that's why the exceptions are stored).
+- Group IDs (`g1`, ...) stay when a group is renamed and are never used again, because they can be in a bookmark (`?group=g1`).
+- In the page: `shown()` = the machines on screen, `counts(m)` = in the totals. Use these instead of `overview.machines` for anything that shows
+  or adds up machines. `/api/overview` always returns every machine; limited lists are cut per group on the server (`_of_group`).
+- Settings: one page, one copy of the data (`groups`, `off`). Edit opens a group under its row; Save stores all groups at once. What counts as a
+  change is worked out by comparing (`settle`), so ticking and unticking leaves nothing to save.
+- E-mails don't look at groups.

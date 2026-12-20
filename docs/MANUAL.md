@@ -239,6 +239,22 @@ there when the window opens – a machine left in alarm at the end of the day �
 Every e-mail says which machine, the program, the tool, what is going on, the current state and since when,
 and has a link to the machine on the dashboard. *Last e-mails* in the settings shows what was sent.
 
+## Machine groups
+
+Make your own groups in **⚙ Settings → Machine groups**, for example *Mills*, *Lathes* and *5-axis*. Click **+ Add group**, give it a name,
+tick its machines and click **Save**. **Edit** opens that list again under the
+group, **Remove** takes the group away at once, after asking. A machine can be in more than one group, so a mill-turn can be under
+both *Mills* and *Lathes*.
+
+<img src="images/machine-groups.png" alt="The dashboard with a tab for every group" width="900">
+
+Every group gets a tab above the dashboard. It shows only those machines, with their own running time, parts and week record. The timeline,
+tables and search follow the tab too.
+
+**See a machine without counting it.** Click **Edit** at *All machines* and untick it, for example a 3D printer. Its card stays on
+the dashboard with *Not counted* on it, but it's left out of the numbers of all machines together, also for the past. In its own groups it
+does count.
+
 ## Waiting for a robot or an operator
 
 Some waiting looks like running to the control: a robot handshake macro, a robot loading program between
