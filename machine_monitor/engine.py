@@ -76,7 +76,7 @@ class EngineConfig:
     # regexes of warm-up programs: running one in AUTO is WARMUP - no cycle, no part, not machining time
     warmup_programs: list = field(default_factory=list)
     subprogram_patterns: list = field(default_factory=lambda: [
-        r"^O?9\d{3}$",          # Fanuc macro programs O9000-O9999 (M/G-code macros)
+        r"^O?0*9\d{3}$",        # Fanuc / Haas macro programs O9000-O9999 (M/G-code macros)
         r"^L\d+",               # Siemens L-subprograms
         r"\.SPF$",              # Siemens sub-program files
         r"^CYCLE\d+",           # Siemens standard cycles

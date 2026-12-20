@@ -407,3 +407,147 @@ def test_part_timer_stuck_at_zero_does_not_pause(monkeypatch):
         d.close()
     finally:
         f.close()
+
+
+def test_classic_usb_fnc_program_overrides_stale_q500(monkeypatch):
+    """Classic Haas running from USB/FNC: Q500 keeps reporting the internal-memory program
+    while #4115 reports the executing program. Drop stale main_program so CycleEngine latches #4115."""
+    import machine_monitor.drivers.haas_mdc as mdc
+    from machine_monitor.engine import Cycle, CycleEngine, EngineConfig
+
+    clock = {"t": 4_000_000.0}
+    monkeypatch.setattr(mdc.time, "time", lambda: clock["t"])
+    answers = {
+        "Q100": "SERIAL NUMBER, 1234567",
+        "Q104": "MODE, (MEM)",
+        "Q201": "USING TOOL, 1",
+        "Q402": "M30 #1, 100",
+        "Q500": "PROGRAM, O002020, IDLE, PARTS, 100",
+        "Q600 3023": "MACRO, 3023, 0.0",
+        "Q600 3024": "MACRO, 3024, 1200.0",
+        "Q600 4115": "MACRO, 4115, 2020.0",
+    }
+    f = FakeHaas(answers, classic=True)
+    try:
+        d = drv(f.port)
+        d.connect()
+        eng = CycleEngine("h1", EngineConfig(warmup_programs=[r"^O?002020$"]),
+                          has_completion_signal=d.completion_counter)
+        cycles = []
+
+        # 1. Warm-up from internal memory: #4115 matches Q500 -> WARMUP, no cycle, no parts
+        f.answers["Q500"] = "STATUS, BUSY"
+        for i in range(1, 6):
+            clock["t"] += 1
+            f.answers["Q600 3023"] = f"MACRO, 3023, {float(i)}"
+            cycles.extend(e for e in eng.update(d.read()) if isinstance(e, Cycle))
+            assert eng.raw_state.value == "WARMUP"
+        clock["t"] += 1
+        f.answers["Q500"] = "PROGRAM, O002020, IDLE, PARTS, 101"
+        f.answers["Q402"] = "M30 #1, 101"
+        cycles.extend(e for e in eng.update(d.read()) if isinstance(e, Cycle))
+        assert cycles == []
+
+        # 2. O01001 from USB/FNC: Q500 stays stale O002020, #4115 reports 1001
+        f.answers["Q500"] = "STATUS, BUSY"
+        f.answers["Q600 4115"] = "MACRO, 4115, 1001.0"
+        for i in range(6, 12):
+            clock["t"] += 1
+            f.answers["Q600 3023"] = f"MACRO, 3023, {float(i)}"
+            s = d.read()
+            assert s.main_program is None and s.current_program == "O01001" and s.extra.get("fnc") is True
+            cycles.extend(e for e in eng.update(s) if isinstance(e, Cycle))
+            assert eng.raw_state.value == "RUNNING"
+        assert eng.cycle is not None and eng.cycle.program == "O01001"
+
+        # Feed hold during FNC: Q500 echoes stale O002020 -> still suppressed
+        clock["t"] += 1
+        f.answers["Q500"] = "PROGRAM, O002020, FEED HOLD, PARTS, 101"
+        s = d.read()
+        assert s.exec_state == ExecState.PAUSED and s.main_program is None and s.current_program == "O01001"
+        cycles.extend(e for e in eng.update(s) if isinstance(e, Cycle))
+        assert eng.cycle.program == "O01001"
+
+        # Sub-program call during FNC: recorded in subprograms, cycle stays O01001
+        f.answers["Q500"] = "STATUS, BUSY"
+        f.answers["Q600 4115"] = "MACRO, 4115, 2500.0"
+        clock["t"] += 1
+        f.answers["Q600 3023"] = "MACRO, 3023, 13.0"
+        cycles.extend(e for e in eng.update(d.read()) if isinstance(e, Cycle))
+        assert eng.cycle.program == "O01001" and "O02500" in eng.cycle.subprograms
+
+        # M30 at end of FNC: Q500 returns stale O002020 -> stays suppressed so cycle closes as O01001
+        clock["t"] += 1
+        f.answers["Q500"] = "PROGRAM, O002020, IDLE, PARTS, 102"
+        f.answers["Q402"] = "M30 #1, 102"
+        f.answers["Q600 4115"] = "MACRO, 4115, 1001.0"
+        s = d.read()
+        assert s.main_program is None
+        cycles.extend(e for e in eng.update(s) if isinstance(e, Cycle))
+        assert [(c.program, c.result, c.end_reason, c.parts) for c in cycles] == [
+            ("O01001", "COMPLETED", "PART_COUNTER", 1)
+        ]
+
+        # 3. Back to O002020 from internal memory: _fnc_prog clears -> WARMUP again
+        f.answers["Q500"] = "STATUS, BUSY"
+        f.answers["Q600 4115"] = "MACRO, 4115, 2020.0"
+        cycles.clear()
+        for i in range(14, 18):
+            clock["t"] += 1
+            f.answers["Q600 3023"] = f"MACRO, 3023, {float(i)}"
+            s = d.read()
+            assert s.main_program == "O002020" and not s.extra.get("fnc")
+            cycles.extend(e for e in eng.update(s) if isinstance(e, Cycle))
+            assert eng.raw_state.value == "WARMUP"
+        assert cycles == []
+        d.close()
+    finally:
+        f.close()
+
+
+def test_memory_program_subprogram_keeps_main_program(monkeypatch):
+    """Normal internal-memory run calling a sub-program keeps main_program throughout."""
+    import machine_monitor.drivers.haas_mdc as mdc
+    from machine_monitor.engine import Cycle, CycleEngine
+
+    clock = {"t": 5_000_000.0}
+    monkeypatch.setattr(mdc.time, "time", lambda: clock["t"])
+    answers = {
+        "Q100": "SERIAL NUMBER, 1234567",
+        "Q104": "MODE, (MEM)",
+        "Q201": "USING TOOL, 2",
+        "Q402": "M30 #1, 50",
+        "Q500": "PROGRAM, O01234, IDLE, PARTS, 50",
+        "Q600 3023": "MACRO, 3023, 0.0",
+        "Q600 3024": "MACRO, 3024, 60.0",
+        "Q600 4115": "MACRO, 4115, 1234.0",
+    }
+    f = FakeHaas(answers, classic=True)
+    try:
+        d = drv(f.port)
+        d.connect()
+        eng = CycleEngine("h1", has_completion_signal=d.completion_counter)
+        cycles = []
+        cycles.extend(e for e in eng.update(d.read()) if isinstance(e, Cycle))
+
+        f.answers["Q500"] = "STATUS, BUSY"
+        for i, o_num in ((1, 1234.0), (2, 1234.0), (3, 2500.0), (4, 2500.0), (5, 1234.0)):
+            clock["t"] += 1
+            f.answers["Q600 3023"] = f"MACRO, 3023, {float(i)}"
+            f.answers["Q600 4115"] = f"MACRO, 4115, {o_num}"
+            s = d.read()
+            assert s.main_program == "O01234" and not s.extra.get("fnc")
+            cycles.extend(e for e in eng.update(s) if isinstance(e, Cycle))
+
+        clock["t"] += 1
+        f.answers["Q500"] = "PROGRAM, O01234, IDLE, PARTS, 51"
+        f.answers["Q402"] = "M30 #1, 51"
+        f.answers["Q600 4115"] = "MACRO, 4115, 1234.0"
+        cycles.extend(e for e in eng.update(d.read()) if isinstance(e, Cycle))
+        assert len(cycles) == 1
+        c = cycles[0]
+        assert (c.program, c.result, c.end_reason, c.parts) == ("O01234", "COMPLETED", "PART_COUNTER", 1)
+        assert "O02500" in c.subprograms
+        d.close()
+    finally:
+        f.close()

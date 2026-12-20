@@ -32,9 +32,11 @@ Verified on a VF-3SS, NGC 100.22 (2026-12-10, docs/HAAS_TEST_PLAN.md):
 - The M30 counter #1 (Q402, else PARTS from Q500) is the completion signal: it ticks at M30, so a RESET
   without a tick is an aborted cycle.
 - Program: Q500 names the selected program only when its file name is an O number (O01234.nc), and nothing
-  while BUSY; macro #4115 (last O number) is the program running right now, sub-programs included. So the
-  main program is Q500's name when it has one (kept while BUSY), the current program #4115 while in a cycle
-  (the engine latches the first one as the part's name when Q500 had none).
+  while BUSY; macro #4115 (last O number) is the program running right now, sub-programs included. On Classic
+  Haas controls running a program from USB/FNC, Q500 keeps reporting the program selected in internal memory
+  while #4115 reports the executing program: when #4115 disagrees with Q500 from the start of a run, main_program
+  is dropped so the engine latches #4115 (and keeps dropping that stale Q500 name on idle/M30 until another
+  program matches).
 - A Reset pressed while Single Block is on leaves Q500 on SINGLE BLOCK STOP until the next Reset or start.
   Macro #3024 (last cycle time) changes at every program end (M30 and Reset): after such a change, SINGLE BLOCK
   STOP means idle until the part timer moves again.
@@ -163,6 +165,8 @@ class HaasMdcDriver(Driver):
         self._timer_works = False                  # True once #3023 has been seen advancing
         self._last_cycle = None                    # macro #3024 at the previous poll
         self._ended_at = None                      # part timer value when a program end (M30/Reset) was seen
+        self._run_prog_ok = None                   # True once #4115 matches Q500 during the current run
+        self._fnc_prog = None                      # stale Q500 internal-memory name seen during USB/FNC run
 
     # ---- connection --------------------------------------------------------------------------------------
     def _port(self):
@@ -181,6 +185,8 @@ class HaasMdcDriver(Driver):
         self.buf = b""
         self._timer = self._last_cycle = self._ended_at = None
         self._timer_works = False
+        self._run_prog_ok = None
+        self._fnc_prog = None
         prefixes = [self.prefix] if self.prefix is not None else ["?", ""]
         unknown = 0
         for p in prefixes:
@@ -328,9 +334,31 @@ class HaasMdcDriver(Driver):
             prog = None
         cur = prog
         o = macros.get(LAST_O)
-        if o and int(o) > 0 and exec_state in (ExecState.RUNNING, ExecState.PAUSED) and mode != Mode.MDI:
-            n = int(o)
-            cur = prog if prog and _o_number(prog) == n else f"O{n:05d}"
+        if exec_state in (ExecState.RUNNING, ExecState.PAUSED) and mode != Mode.MDI:
+            if o and int(o) > 0:
+                n = int(o)
+                if prog and _o_number(prog) == n:
+                    self._run_prog_ok = True
+                    self._fnc_prog = None
+                    cur = prog
+                elif self._run_prog_ok:
+                    cur = f"O{n:05d}"                 # sub-program called from main program
+                else:
+                    # #4115 does not match Q500's internal-memory program (e.g. running from USB / FNC):
+                    # drop main_program so CycleEngine latches the actual executing program from #4115.
+                    self._fnc_prog = prog
+                    prog = None
+                    cur = f"O{n:05d}"
+                    extra["fnc"] = True
+        else:
+            self._run_prog_ok = None
+            if prog and self._fnc_prog and prog == self._fnc_prog:
+                # Keep suppressing the stale internal-memory Q500 name after an FNC run (especially on
+                # the M30 -> IDLE poll, before CycleEngine closes the latched FNC cycle).
+                prog = None
+                cur = None
+            elif prog and self._fnc_prog and prog != self._fnc_prog:
+                self._fnc_prog = None
         return Sample(ts=now, online=True, exec_state=exec_state, mode=mode,
                       alarm=exec_state == ExecState.ALARM, main_program=prog, current_program=cur,
                       part_count=self.last["parts"], tool=self.last["tool"], extra=extra,
