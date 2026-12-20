@@ -674,9 +674,14 @@ both connections and fed each into a CycleEngine. The plan has every test and th
   `POST /api/settings/{machine,delete,test}` with header `X-Admin-Token`.
 - Layout (2026-12-20): categories in a left-hand pane (`#setNav`; a row on top on a phone), the page itself in `#setBody`.
   A new category = one line in `SETCATS` + a function that fills the page. Start that function with
-  `const here = setPage(title)` and check `here()` after every `await`: the pane makes it possible to move on while
-  the monitor is still answering. `SET.dirty` is set by any input in `#setBody`; `leaveOk()` asks before it is lost
-  (other category, Back, Log out, ✕, Esc). Clear it after a successful save.
+  `const here = setPage(key, title)` and check `here()` after every `await`: the pane makes it possible to move on while
+  the monitor is still answering. Buttons that belong to the page go in `#setActs`.
+- One **Cancel** and **Save** for the whole window (2026-12-20), in `#setBar` under the page, so always in view. A page that can
+  be saved calls `canSave({ path, read, after })` once it is filled. Any input in `#setBody` marks it as changed (`changed()` for
+  changes made by a button). Going to another page puts a changed page aside as it is (`SET.kept`: its elements, plus what `read()`
+  gave) and `bringBack()` shows it again; each machine form is a page of its own. `saveAll()` posts every changed page. One that is
+  refused doesn't hold up the others: it stays changed and is opened with the reason. `closeOk()` asks before changes are lost
+  (Cancel, ✕, Esc, Log out). An expired log in keeps them.
 - **config.toml stays the only config** (user's choice). `config_edit` changes only the lines of the edited
   machine: values are replaced in place (comment and its column kept), new keys go after the machine's last
   key, wait rules are rewritten as `[[machine.wait]]` tables at the end of the block, a new machine is appended

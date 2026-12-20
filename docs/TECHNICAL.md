@@ -109,8 +109,8 @@ The program name the control is executing right now is **not** used to split cyc
 
 ## Settings page (machines in the browser)
 
-**⚙ Settings** (top right) has its categories on the left: *Machines* and *E-mail notifications*. Leaving a page with
-unsaved changes asks first. *Machines* adds, changes and removes machines: name, control, IP address/port, login, program
+**⚙ Settings** (top right) has its categories on the left: *Machines* and *E-mail notifications*. *Save* at
+the bottom right stores the changes of all pages at once; a dot shows which pages have changes. *Machines* adds, changes and removes machines: name, control, IP address/port, login, program
 transfer (off / browse + fetch / + send), the control-specific options, and the *waiting for robot/operator*
 rules (type a program name such as `9021` or `LOAD_PRODUCT_0.H`; a regular expression also works).
 *Test connection* tries the values before saving. After *Save* only that machine reconnects; the others keep

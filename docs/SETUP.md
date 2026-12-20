@@ -118,7 +118,10 @@ Below that are options per control. You can leave them as they are and come back
 a robot loading program as *waiting for robot* (see the [User manual](MANUAL.md#waiting-for-a-robot-or-an-operator)).
 
 Click **Test connection**: the monitor tries to reach the machine with these values and tells you whether it worked. Then
-**Add machine**. Only this machine (re)connects; the others keep running. Repeat for every machine.
+click **Save**. Only this machine (re)connects; the others keep running. Repeat for every machine.
+
+**Save** stores all your changes in Settings at once, so you can also fill in several machines or pages first. An orange dot
+shows what isn't saved yet. **Cancel** closes Settings without saving.
 
 <img src="images/settings.png" alt="The list of machines in Settings" width="700">
 
@@ -211,7 +214,7 @@ In **⚙ Settings** → **E-mail notifications**:
    during them.
 3. Leave the rest as it is to start: every new alarm is mailed (except door open), and waiting longer than
    10 minutes or being offline longer than 30 minutes.
-4. Click **Send test e-mail**.
+4. Click **Send test e-mail**, then **Save**.
 
 The **mail server** is set for Microsoft 365 *direct send* by default: no account needed, it works from your
 building's own internet connection and delivers to addresses in your own domain. Another mail server (with a
