@@ -2290,6 +2290,7 @@ async function refreshData() {
     const t = nowS();
     const long = isLong();
     const [segs, cycles, progs] = await Promise.all([long ? api("daily") : api("timeline"), api("cycles", { limit: long ? 300 : 5000 }), api("programs")]);
+    if (what() !== asked) return;                 // something else was chosen meanwhile: this answer is not for that
     if (long) { dailyData = segs; tlData = { segs: [], cycles, fetched: t }; }
     else tlData = { segs, cycles, fetched: t };
     lastData = Date.now();
@@ -2299,7 +2300,7 @@ async function refreshData() {
     renderDetail(progs);
     renderCycles(cycles.slice(0, 300));
     loadTrend();
-  } finally { fetching = false; if (what() !== asked) refreshData(); }   // something else was chosen meanwhile
+  } finally { fetching = false; if (what() !== asked) refreshData(); }
 }
 let lastData = 0;
 async function refreshAll(auto) {
@@ -2419,6 +2420,7 @@ function renderNav() {
 // One Save for the whole window. A page with changes is put aside as it is (SET.kept) when you go to another page, and
 // comes back like that. A page that can be saved gives, once it is filled, canSave({ path, read, after }):
 //   read()   what to send to `path`        after(answer)   on screen, after saving; returns the message to show
+//   refused(error)   optional, on screen: the monitor didn't accept it
 // Starts a page. Returns a check whether that page is still the one on screen: an answer from the monitor can
 // arrive after somebody has moved on, and must not end up on another page.
 function setPage(key, title) {
@@ -2439,7 +2441,7 @@ function bringBack(key) {
   putAside(key); SET.kept.delete(key); SET.page = p; SET.cat = p.cat; renderNav();
   $("#setTitle").textContent = p.title; setBody.replaceChildren(...p.nodes); $("#setActs").replaceChildren(...p.acts); setMsg("");
   p.acts.forEach((b) => b.disabled = false);      // an answer that came while away was dropped
-  $("#setPage").scrollTop = p.scroll; mark(); if (p.back) p.back();
+  $("#setPage").scrollTop = p.scroll; mark();
   return true;
 }
 const changedPages = () => [...SET.kept.values(), ...(SET.page.dirty ? [SET.page] : [])];
@@ -2458,6 +2460,12 @@ async function closeOk(what) {
   if (ch.length && !await xDialog(`${what} without saving?`, `Not saved yet: <b>${esc(ch.map(pageName).join(", "))}</b>.`, `${what} without saving`, false, true)) return false;
   SET.kept.clear(); SET.page.dirty = false; mark(); return true;
 }
+// removing something: until the monitor has answered nothing else can be clicked (like during Save), because another
+// page, Undo or Save would then work with what is about to disappear
+async function busy(text, work) {
+  const main = $(".setmain"); SET.saving = true; main.inert = true; mark(); setMsg(text);
+  try { return await work(); } finally { SET.saving = false; main.inert = false; mark(); }
+}
 async function closeSettings() { if (await closeOk("Close")) $("#setDlg").close(); }
 async function saveAll() {
   const cur = SET.page, todo = changedPages(); if (!todo.length || SET.saving) return;
@@ -2473,6 +2481,7 @@ async function saveAll() {
     if (bad.length) {
       const [p, e] = bad.find(([x]) => x === cur) || bad[0]; bringBack(p.key);
       const t = e.message.charAt(0).toUpperCase() + e.message.slice(1);
+      p.refused?.(e);
       return setMsg((todo.length > 1 ? `${pageName(p)} is not saved: ` : "") + t + (/[.!?]$/.test(t) ? "" : "."), "err");
     }
     const own = good.includes(cur) ? await cur.after(cur.answer) : SET.page.key === "machines" ? await loadMachines() : "";
@@ -2551,7 +2560,9 @@ async function showGroups() {
   if (!d.available) { setBody.innerHTML = `<p class="hint">Not available on this monitor.</p>`; return; }
   const ms = [...d.machines].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const known = (ids) => ms.filter((m) => ids.includes(m.id)).map((m) => m.id), names = (ids) => ms.filter((m) => ids.includes(m.id)).map((m) => m.name);
-  const load = (g) => ({ id: g.id, name: g.name, machines: known(g.machines) }), sig = (g) => JSON.stringify([g.name.trim(), known(g.machines)]);
+  // machines that are no longer in the monitor aren't shown, but stay as they are: their history still counts, and they can come back
+  const gone = (ids) => ids.filter((id) => !ms.some((m) => m.id === id));
+  const load = (g) => ({ id: g.id, name: g.name, machines: known(g.machines), gone: gone(g.machines) }), sig = (g) => JSON.stringify([g.name.trim(), known(g.machines)]);
   let off = known(d.not_counted);                                   // not counted in All machines
   const groups = d.groups.map(load), was = new Map(groups.map((g) => [g.id, sig(g)])), offWas = String(off);
   const isChanged = (g) => was.get(g.id) !== sig(g), blank = (g) => !g.id && !g.name.trim() && !g.machines.length;
@@ -2599,7 +2610,7 @@ async function showGroups() {
       const i = +b.closest("[data-i]").dataset.i, g = rows()[i], what = b.dataset.do;
       setMsg("");
       if (what === "edit") open = open === g ? null : g;
-      else if (what === "remove") return remove(g, b);
+      else if (what === "remove") return remove(g);
       else if (g === "all") off = known(d.not_counted);
       else { const o = load(d.groups.find((x) => x.id === g.id)); groups[i - 1] = o; if (open === g) open = o; }
       draw(); setBody.querySelector(`[data-i="${i}"] [data-do="${what === "edit" ? "edit" : "undo"}"]`)?.focus({ preventScroll: true });
@@ -2612,27 +2623,33 @@ async function showGroups() {
       setMsg(""); refresh(); };
   }
   // at once, after asking. Changes in other groups that aren't saved yet stay that way: what is stored now is sent back without this group.
-  async function remove(g, b) {
+  async function remove(g) {
     const name = g.name.trim();
     if (!blank(g) && !await xDialog(`Remove ${name ? `the group ${name}` : "this group"}?`, `${g.id ? "Its tab disappears from the dashboard. " : ""}The machines and their history stay.`, "Remove", false, true)) return;
     if (g.id) {
-      b.disabled = true;
       try {
-        const now = await sapi("api/groups");
-        await sapi("api/settings/groups", { groups: now.groups.filter((x) => x.id !== g.id), not_counted: now.not_counted });
+        await busy("Removing …", async () => {
+          const now = await sapi("api/groups");
+          const r = await sapi("api/settings/groups", { groups: now.groups.filter((x) => x.id !== g.id), not_counted: now.not_counted, rev: now.rev });
+          if (now.rev === d.rev) d.rev = r.rev;       // else somebody else changed the groups too: Save will say so
+        });
         refreshAll();
-      } catch (e) { if (!here()) return; if (e.login) return showLogin(); b.disabled = false; return setMsg(e.message, "err"); }
+      } catch (e) { if (!here()) return; if (e.login) return showLogin(); return setMsg(e.message, "err"); }
     }
     if (open === g) open = null;
     groups.splice(groups.indexOf(g), 1);
-    if (!here()) { page.back = draw; if (page.body) page.body = page.read(); return; }            // on another page by now
     draw(); setMsg(g.id ? `Group ${name} removed.` : "", "ok");
   }
   $("#setActs").innerHTML = `<button type="button" class="btn sec" id="gAdd">+ Add group</button>`;
   $("#gAdd").onclick = () => { open = { name: "", machines: [] }; groups.push(open); setMsg(""); draw(); $("#gName").focus(); };
   draw();
   canSave({ path: "api/settings/groups",
-    read: () => ({ groups: groups.filter((g) => !blank(g)).map((g) => ({ id: g.id, name: g.name, machines: g.machines })), not_counted: off }),
+    read: () => ({ groups: groups.filter((g) => !blank(g)).map((g) => ({ id: g.id, name: g.name, machines: [...g.machines, ...(g.gone || [])] })),
+      not_counted: [...off, ...gone(d.not_counted)], rev: d.rev }),
+    // changed in another window: saving would undo that
+    refused: (e) => { if (!/another window/.test(e.message) || $("#gNew")) return;
+      $("#gAdd").insertAdjacentHTML("afterend", ` <button type="button" class="btn sec" id="gNew" title="Changes on this page that aren't saved are lost">Load the newest groups</button>`);
+      $("#gNew").onclick = () => { page.dirty = false; showGroups(); }; },
     after: async () => { const y = $("#setPage").scrollTop; refreshAll(); await showGroups(); $("#setPage").scrollTop = y; return "Saved."; } });
 }
 // ---- e-mail notifications (data/notify.json on the monitor)
@@ -2801,7 +2818,7 @@ function showEdit(m, wasChanged = false) {
   };
   if ($("#sDel")) $("#sDel").onclick = async () => {
     if (!await xDialog(`Remove ${m.values.name || m.id}?`, `It disappears from the dashboard. Its history stays in the database and comes back if a machine with ID <b>${esc(m.id)}</b> is added again.`, "Remove", false, true)) return;
-    try { await sapi("api/settings/delete", { id: m.id }); refreshAll(); if (!here()) return;
+    try { await busy("Removing … (up to 20 s)", () => sapi("api/settings/delete", { id: m.id })); refreshAll(); if (!here()) return;
       SET.page.dirty = false; await loadMachines(); setMsg("Machine removed.", "ok"); }
     catch (e) { if (!here()) return; if (e.login) return showLogin(); setMsg(e.message, "err"); }
   };

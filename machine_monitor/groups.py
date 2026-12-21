@@ -12,7 +12,7 @@ class Groups:
     def __init__(self, data_dir: str, name: str = "groups.json"):
         self.path = os.path.join(data_dir, name)
         self.lock = threading.Lock()
-        self.cfg = {"groups": [], "not_counted": [], "next": 1}
+        self.cfg = {"groups": [], "not_counted": [], "next": 1, "rev": 0}
         try:
             with open(self.path, encoding="utf-8") as f:
                 self.cfg = {**self.cfg, **json.load(f)}
@@ -24,11 +24,19 @@ class Groups:
         with self.lock:
             return {"groups": [dict(g) for g in self.cfg["groups"]], "not_counted": list(self.cfg["not_counted"])}
 
+    def page(self) -> dict:
+        """For the Settings page: get() plus the number of the version it shows (see save)."""
+        with self.lock:
+            rev = self.cfg["rev"]
+            return {"groups": [dict(g) for g in self.cfg["groups"]], "not_counted": list(self.cfg["not_counted"]), "rev": rev}
+
     def machines(self, gid: str):
         """The machine IDs of a group, or None when there is no such group (any more)."""
         return next((g["machines"] for g in self.get()["groups"] if g["id"] == gid), None)
 
     def save(self, new: dict) -> dict:
+        """Replaces everything. "rev" = the version it was made from: an older one is refused, because saving it would
+        silently undo what was saved in another window. Without "rev" there is no such check."""
         def ids(x):
             if not isinstance(x, list):
                 raise ValueError("a list of machines is needed")
@@ -39,6 +47,8 @@ class Groups:
         if len(rows) > MAX_GROUPS:
             raise ValueError(f"at most {MAX_GROUPS} groups")
         with self.lock:
+            if new.get("rev") is not None and new["rev"] != self.cfg["rev"]:
+                raise ValueError("the groups were changed in another window meanwhile, so nothing was saved here")
             known, nxt = {g["id"] for g in self.cfg["groups"]}, self.cfg["next"]
             out, names = [], {"all machines"}
             for g in rows:
@@ -56,7 +66,8 @@ class Groups:
                 else:                          # never an ID that was used before: it can be in a bookmark
                     gid, nxt = f"g{nxt}", nxt + 1
                 out.append({"id": gid, "name": name, "machines": ids(g.get("machines", []))})
-            c = {"groups": out, "not_counted": ids(new.get("not_counted", [])), "next": nxt}
+            c = {"groups": out, "not_counted": ids(new.get("not_counted", [])), "next": nxt,
+                 "rev": self.cfg["rev"] + 1}
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             with open(self.path + ".tmp", "w", encoding="utf-8") as f:
                 json.dump(c, f, indent=1, ensure_ascii=False)

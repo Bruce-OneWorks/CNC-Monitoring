@@ -164,8 +164,9 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                     self._admin()
                     if groups is None:
                         return self._json({"available": False})
-                    return self._json({"available": True, **groups.get(), "machines": [
-                        {"id": m["id"], "name": m["values"].get("name") or m["id"], "control": m["control"]} for m in settings.machines()["machines"]]})
+                    # str: a name in config.toml can also be a number (name = 2600)
+                    return self._json({"available": True, **groups.page(), "machines": [
+                        {"id": m["id"], "name": str(m["values"].get("name") or m["id"]), "control": m["control"]} for m in settings.machines()["machines"]]})
                 if u.path == "/api/notify":
                     self._admin()
                     if notifier is None:
@@ -230,7 +231,8 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
             if path == "/api/settings/groups":
                 if groups is None:
                     raise PermissionError("machine groups are not available")
-                return self._json(groups.save(body))
+                groups.save(body)
+                return self._json(groups.page())
             if path in ("/api/settings/notify", "/api/settings/notify-test"):
                 if notifier is None:
                     raise PermissionError("notifications are not available")
@@ -304,7 +306,10 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
             try:
                 if u.path == "/api/transfer/send":
                     return self._transfer_send(q)
-                n = min(int(self.headers.get("Content-Length") or 0), 20000)
+                n = max(0, int(self.headers.get("Content-Length") or 0))
+                if n > (200_000 if u.path == "/api/settings/groups" else 20_000):      # groups: every group with all its machines
+                    self.rfile.read(min(n, 1_000_000))         # so the browser gets to see the answer
+                    raise ValueError("this is too much to save at once")
                 body = json.loads(self.rfile.read(n) or b"{}")
                 if u.path.startswith(("/api/admin/", "/api/settings/")):
                     return self._settings_post(u.path, body)

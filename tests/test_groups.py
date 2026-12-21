@@ -46,6 +46,23 @@ def test_refused_and_nothing_changed(tmp_path, bad, why):
     assert g.get() == before == Groups(str(tmp_path)).get()
 
 
+def test_an_older_page_does_not_undo_newer_changes(tmp_path):
+    """Two browsers have the page open. The second one to save would remove the group the first one added."""
+    g = Groups(str(tmp_path))
+    g.save({"groups": [{"name": "Mills", "machines": ["m1"]}]})
+    a, b = g.page(), g.page()
+    g.save({**b, "groups": b["groups"] + [{"name": "5-axis", "machines": ["m2"]}]})
+    with pytest.raises(ValueError, match="another window"):
+        g.save(a)
+    again = Groups(str(tmp_path))                            # also after a restart in between
+    with pytest.raises(ValueError, match="another window"):
+        again.save(a)
+    assert [x["name"] for x in again.get()["groups"]] == ["Mills", "5-axis"]
+    again.save(again.page())                                 # the newest version can be saved
+    (tmp_path / "groups.json").write_text('{"groups": [], "not_counted": [], "next": 3}')        # from before "rev"
+    assert Groups(str(tmp_path)).page()["rev"] == 0
+
+
 def test_damaged_file_gives_no_groups(tmp_path):
     (tmp_path / "groups.json").write_text("{oops")
     assert Groups(str(tmp_path)).get() == {"groups": [], "not_counted": []}
@@ -94,9 +111,11 @@ def site(tmp_path):
 def test_api(site):
     g = site("groups")
     assert g["available"] and g["groups"] == [] and g["machines"][0] == {"id": "m1", "name": "Name m1", "control": "fanuc"}
-    site("settings/groups", {"groups": [{"name": "Mills", "machines": ["m1", "m2"]}, {"name": "Printers", "machines": ["p1"]},
-                                        {"name": "Empty", "machines": []}], "not_counted": ["p1"]})
+    r = site("settings/groups", {"groups": [{"name": "Mills", "machines": ["m1", "m2"]}, {"name": "Printers", "machines": ["p1"]},
+                                            {"name": "Empty", "machines": []}], "not_counted": ["p1"], "rev": g["rev"]})
+    assert r["rev"] == site("groups")["rev"] != g["rev"]
     o = site("overview")
+    assert "rev" not in o
     assert [x["id"] for x in o["groups"]] == ["g1", "g2", "g3"] and o["not_counted"] == ["p1"] and len(o["machines"]) == 3
     who = lambda rows: {r["machine_id"] for r in rows}
     rows = site("cycles?group=g1&limit=5")
@@ -116,3 +135,27 @@ def test_password_needed(site):
     with pytest.raises(urllib.error.HTTPError) as e:
         site("settings/groups", {"groups": [{"name": ""}]})
     assert e.value.code == 400 and "name" in json.loads(e.value.read())["error"]
+
+
+def refused(call, path, body):
+    with pytest.raises(urllib.error.HTTPError) as e:
+        call(path, body)
+    assert e.value.code == 400
+    return json.loads(e.value.read())["error"]
+
+
+def test_older_version_and_size_over_the_api(site):
+    old = site("groups")["rev"]
+    big = {"groups": [{"name": f"Group {i}", "machines": [f"mazak-vtc-200c-{n:03d}" for n in range(60)]} for i in range(30)], "rev": old}
+    assert len(json.dumps(big)) > 20_000
+    assert len(site("settings/groups", big)["groups"]) == 30
+    assert "another window" in refused(site, "settings/groups", {"groups": [], "rev": old})
+    assert "too much" in refused(site, "settings/groups", {"groups": [{"name": "x" * 300_000}]})
+    assert "too much" in refused(site, "settings/test", {"id": "x" * 30_000})                    # was: cut off, then a JSON error
+    assert len(site("groups")["groups"]) == 30
+
+
+def test_machine_name_that_is_a_number(site, tmp_path):
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(cfg.read_text().replace('name = "Name m1"', "name = 2600"))
+    assert [m["name"] for m in site("groups")["machines"]] == ["2600", "Name m2", "Name p1"]

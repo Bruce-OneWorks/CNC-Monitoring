@@ -682,7 +682,9 @@ both connections and fed each into a CycleEngine. The plan has every test and th
   changes made by a button). Going to another page puts a changed page aside as it is (`SET.kept`: its elements, plus what `read()`
   gave) and `bringBack()` shows it again; each machine form is a page of its own. `saveAll()` posts every changed page. One that is
   refused doesn't hold up the others: it stays changed and is opened with the reason. `closeOk()` asks before changes are lost
-  (Cancel, ✕, Esc, Log out). An expired log in keeps them.
+  (Cancel, ✕, Esc, Log out). An expired log in keeps them. A page can add `refused(error)` to offer a way out.
+- Removing something goes through `busy(text, work)`: the window is blocked until the monitor has answered. Otherwise Undo, Save or another
+  page works with what is about to disappear.
 - Questions use the page's own box, `await xDialog(title, html, okLabel, needPin, danger)` (the one from sending programs), not the browser's
   `confirm()`. The text is HTML, so `esc()` every name in it. Only leaving or reloading the page still gives the browser's own question:
   browsers don't allow anything else there.
@@ -782,4 +784,8 @@ on the Pi - CRLF would break bash) and CRLF for `*.bat`. New sites: `GETTING_STA
   or adds up machines. `/api/overview` always returns every machine; limited lists are cut per group on the server (`_of_group`).
 - Settings: one page, one copy of the data (`groups`, `off`). Edit opens a group under its row; Save stores all groups at once. What counts as a
   change is worked out by comparing (`settle`), so ticking and unticking leaves nothing to save.
+- Save replaces everything, so `groups.json` has a version number (`rev`): a page made from an older version is refused ("changed in another
+  window"), and the user can load the newest groups. `page()` gives it to the Settings page; `/api/overview` doesn't have it.
+- Machines that were removed from the monitor aren't shown on the page, but stay in the groups and in `not_counted` when it is saved. Their
+  history still counts in the week record, and the same ID can come back.
 - E-mails don't look at groups.
