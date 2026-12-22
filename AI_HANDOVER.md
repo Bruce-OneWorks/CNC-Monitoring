@@ -631,6 +631,9 @@ both connections and fed each into a CycleEngine. The plan has every test and th
   8082 (the MTConnect agent) failed. Since then one control type with a choice: `protocol = "mdc"` (default,
   HaasMdcDriver) or `"mtconnect"` (make_driver hands the MTConnect driver port 8082 when none is set). Settings
   field *Connection*; the connection test explains a port of the other route (`settings.haas_port_hint`).
+- 2026-12-23: the help under *Connection* says which to choose per control (NGC: MTConnect; Classic: Setting 143), on two lines (`.shelp` keeps
+  line breaks). A new Haas starts on MTConnect: a key in `FIELDS` can have `new_value`, what the form starts with for a new machine. `default`
+  stays what a machine without the key is (`mdc`): changing that would silently switch machines that were set up earlier.
 - Mail: 365 direct send default (port 25, STARTTLS, no login, host from the sender's domain); user decided internal
   recipients only (2026-11-27). Settings in data/notify.json (0600), edited via GET /api/notify, POST
   /api/settings/notify(-test), admin token. Log table `notifications` (shown as "Last e-mails"). Not in demo mode.

@@ -39,13 +39,16 @@ FIELDS = [
                   "haas": "The control's IP address. Classic control (Setting 143 only): the serial to Ethernet "
                           "converter's IP address.",
                   "bambu": "Printer IP address on your local network (shown on the printer's network / WLAN screen)."}},
-    {"key": "protocol", "label": "Connection", "type": "select", "controls": ["haas"], "default": "mdc",
-     "options": [["mdc", "Machine Data Collection (Setting 143) - port 5051"],
-                 ["mtconnect", "MTConnect (NGC built-in agent) - port 8082"]],
-     "help": "NGC: choose MTConnect (Settings > Network > MTConnect on) - state, part counter, program, tool and "
-             "alarm texts, and it survives network drops. Setting 143: the classic control too, but no alarm "
-             "texts, only one program may connect to it at a time, and after a network drop it can stop "
-             "answering until Setting 143 is set to 0 and back. Leave the port empty unless Setting 143 has "
+    # "default" is what a machine without this key in config.toml has always been; "new_value" is only what the form
+    # starts with for a new machine (and is then written), so machines that were already there don't change
+    {"key": "protocol", "label": "Connection", "type": "select", "controls": ["haas"], "default": "mdc", "new_value": "mtconnect",
+     "options": [["mtconnect", "MTConnect (NGC built-in agent) - port 8082"],
+                 ["mdc", "Machine Data Collection (Setting 143) - port 5051"]],
+     "help": "NGC: choose MTConnect (Settings > Network > MTConnect on) - state, part counter, program, tool and alarm "
+             "texts, and it survives network drops.\n"
+             "Classic control: choose Setting 143, only one program may connect to it at a time, and after a network drop "
+             "it can stop answering until Setting 143 is set to 0 and back. Alarm texts only if set up in config.toml "
+             "(alarm_inputs or alarm_macro, see config.example.toml). Leave the port empty unless Setting 143 has "
              "another port."},
     {"key": "port", "label": "Port", "type": "int", "controls": REAL, "help": "Empty = the control's usual port",
      "help_for": {"haas": "Empty = 5051 (Setting 143) or 8082 (MTConnect), whichever connection is chosen"}},

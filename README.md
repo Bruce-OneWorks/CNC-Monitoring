@@ -112,7 +112,8 @@ stays on your own Raspberry Pi or PC, and every browser in the building can show
 | **SIEMENS SINUMERIK** 840D sl, ONE, 828D | OPC UA | The OPC UA option and a user for it | ✅ in daily use |
 | **HEIDENHAIN** TNC 530, 620, 640, TNC7 | LSV2 | The DNC option (#18) | ✅ in daily use |
 | **DMG MORI** with IoTconnector / CELOS | MDC (OPC UA) | The Machine Data Connector | ✅ in daily use |
-| **Haas** NGC and classic | MTConnect (NGC, recommended) or Machine Data Collection | MTConnect on, or Setting 143 | ✅ verified on a VF-3SS (NGC 100.22), both connections · Setting 143 gives no alarm texts |
+| **Haas NGC** (from about 2017) | MTConnect, built in | MTConnect switched on | ✅ verified on a VF-3SS (NGC 100.22) |
+| **Haas classic** (before NGC) | Machine Data Collection (Q-commands) | Setting 143, and a serial to Ethernet converter if it has no network | ✅ verified on a Classic Haas mill (by a user) · alarm texts only if set up (`alarm_inputs` or `alarm_macro`) |
 | **MTConnect** (Okuma, Mazak, …) | MTConnect agent | An MTConnect agent | 🧪 experimental |
 | **Bambu Lab** X1C, H2D, P1S/P1P, A1 | Local MQTT over TLS (port 8883) | IP, Serial Number & LAN Access Code *(read-only; works without LAN-Only mode)* | ✅ verified on X1C and H2D · 🧪 P1S/P1P, A1 untested |
 

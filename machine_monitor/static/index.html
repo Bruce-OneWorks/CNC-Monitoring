@@ -279,7 +279,7 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 #setDlg textarea { resize: vertical; box-sizing: border-box; }
 .sgrid { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 8px 14px; align-items: start; margin: 12px 0; }
 .sgrid > label { padding-top: 6px; font-size: 13px; color: var(--text2); }
-.sgrid .shelp { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.sgrid .shelp { color: var(--muted); font-size: 12px; margin-top: 3px; white-space: pre-line; }
 .sgrid .chk { padding-top: 6px; display: flex; gap: 8px; align-items: center; }
 .ssec { font-size: 12px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 18px 0 6px; }
 .swait { display: grid; grid-template-columns: 120px minmax(0, 1fr) 120px 200px 30px; gap: 6px; align-items: center; margin-bottom: 6px; }
@@ -2772,6 +2772,7 @@ function readWait() {
 function showEdit(m, wasChanged = false) {
   const here = setPage(m.key || "machine:" + m.id, m.isNew ? "Add machine" : `Edit ${m.values.name || m.id}`);
   const fields = SET.data.fields.filter((f) => !f.controls || f.controls.includes(m.control));
+  if (m.isNew) fields.forEach((f) => { if (f.new_value != null && m.values[f.key] == null) m.values[f.key] = f.new_value; });
   const main = fields.filter((f) => ["name", "host", "protocol", "port", "enabled", "username", "password", "security", "serial", "access_code"].includes(f.key));
   const warm = fields.filter((f) => f.key === "warmup_programs");
   const opal = fields.filter((f) => f.key === "operator_alarms");
