@@ -164,7 +164,7 @@ o8_digit_program_numbers = false       # true if the control has 8-digit O-numbe
 # host = "192.168.1.60"
 #
 # Haas classic (before NGC), or an NGC without MTConnect: Machine Data Collection (Q-commands), port = Setting 143 on
-# the control (empty = 5051). No alarm texts from the control; only one program may connect to it at a time:
+# the control (empty = 5051). No alarm texts unless set up below; only one program may connect to it at a time:
 # [[machine]]
 # id = "m16"
 # name = "Mini Mill"

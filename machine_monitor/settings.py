@@ -47,8 +47,9 @@ FIELDS = [
      "help": "NGC: choose MTConnect (Settings > Network > MTConnect on) - state, part counter, program, tool and alarm "
              "texts, and it survives network drops.\n"
              "Classic control: choose Setting 143, only one program may connect to it at a time, and after a network drop "
-             "it can stop answering until Setting 143 is set to 0 and back. Alarm texts only with alarm_inputs in "
-             "config.toml (see config.example.toml). Leave the port empty unless Setting 143 has another port."},
+             "it can stop answering until Setting 143 is set to 0 and back. Alarm texts only if set up in config.toml "
+             "(alarm_inputs or alarm_macro, see config.example.toml). Leave the port empty unless Setting 143 has "
+             "another port."},
     {"key": "port", "label": "Port", "type": "int", "controls": REAL, "help": "Empty = the control's usual port",
      "help_for": {"haas": "Empty = 5051 (Setting 143) or 8082 (MTConnect), whichever connection is chosen"}},
     {"key": "enabled", "label": "Monitor this machine", "type": "bool", "default": True},
