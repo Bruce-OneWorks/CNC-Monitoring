@@ -9,6 +9,8 @@ and asks one question at a time:
                                                      as one field, without a comma; "STATUS, BUSY" also read)
               status words: IDLE, BUSY, FEED HOLD, DOOR HOLD, SINGLE BLOCK STOP, ALARM ON
     ?Q402  -> M30 #1, 380                           (M30 part counter #1 - also while a program runs)
+    ?Q101  -> SOFTWARE VERSION, 100.22.000.1021     (NGC versions start with "100."; Classic mills M1.xx-M18.xx,
+                                                     lathes L2.xx-L11.xx - Haas reference document RD0063)
     ?Q104  -> MODE, MEM                             (MEM, MDI, MDI_JOG / MEM_JOG = handle jog, ZERO, STARTUP_MODE
                                                      = power-up homing, ...)
     ?Q201  -> USING TOOL, 4
@@ -36,7 +38,8 @@ Verified on a VF-3SS, NGC 100.22 (2026-12-10, docs/HAAS_TEST_PLAN.md):
   Haas controls running a program from USB/FNC, Q500 keeps reporting the program selected in internal memory
   while #4115 reports the executing program: when #4115 disagrees with Q500 from the start of a run, main_program
   is dropped so the engine latches #4115 (and keeps dropping that stale Q500 name on idle/M30 until another
-  program matches).
+  program matches). Only on a Classic control (Q101 version not "100.", or 3-field Q600 answers): on an NGC a
+  sub-program called in the first second would look the same, so the NGC keeps Q500 as the main program.
 - A Reset pressed while Single Block is on leaves Q500 on SINGLE BLOCK STOP until the next Reset or start.
   Macro #3024 (last cycle time) changes at every program end (M30 and Reset): after such a change, SINGLE BLOCK
   STOP means idle until the part timer moves again.
@@ -120,6 +123,19 @@ def parse_q600(fields: list[str], var: int) -> float | None:
         return None
 
 
+def is_classic_version(version: str | None) -> bool | None:
+    """Q101 software version -> True for a Classic control, False for an NGC, None when unknown.
+    Haas RD0063: NGC versions start with '100.'; Classic mills M1.xx-M18.xx, lathes L2.xx-L11.xx."""
+    v = (version or "").strip()
+    if not v:
+        return None
+    if v.startswith("100."):
+        return False
+    if v[:1].upper() in ("M", "L") and v[1:2].isdigit():
+        return True
+    return None
+
+
 def _o_number(name: str | None) -> int | None:
     """'O002020' / 'O02020' / '2020' -> 2020; None when not an O-number."""
     m = re.fullmatch(r"[Oo]?0*(\d+)", (name or "").strip())
@@ -167,6 +183,8 @@ class HaasMdcDriver(Driver):
         self._ended_at = None                      # part timer value when a program end (M30/Reset) was seen
         self._run_prog_ok = None                   # True once #4115 matches Q500 during the current run
         self._fnc_prog = None                      # stale Q500 internal-memory name seen during USB/FNC run
+        self.version = None                        # Q101 software version, read once per connection
+        self.classic = None                        # True = Classic control, False = NGC, None = not known yet
 
     # ---- connection --------------------------------------------------------------------------------------
     def _port(self):
@@ -193,6 +211,7 @@ class HaasMdcDriver(Driver):
             self.prefix = p
             try:
                 self.ask("Q100")
+                self._read_version()
                 return
             except QUnknown:
                 unknown += 1
@@ -207,6 +226,20 @@ class HaasMdcDriver(Driver):
         raise DriverError(f"Haas MDC: the control accepts port {port} but does not answer - Setting 143 can hang "
                           f"after a network drop: set Setting 143 to 0 and back to {port}. Also check that no other "
                           f"program is connected to it (only one at a time).")
+
+    def _read_version(self) -> None:
+        """Q101 once per connection: tells a Classic control from an NGC (only Classic gets the USB/FNC handling)."""
+        try:
+            a = self.ask("Q101")
+        except QUnknown:
+            return
+        except DriverError:
+            return
+        if len(a) >= 2 and "VERSION" in a[0].upper():
+            self.version = a[1].strip()
+            c = is_classic_version(self.version)
+            if c is not None:
+                self.classic = c
 
     def close(self) -> None:
         if self.sock is not None:
@@ -341,8 +374,9 @@ class HaasMdcDriver(Driver):
                     self._run_prog_ok = True
                     self._fnc_prog = None
                     cur = prog
-                elif self._run_prog_ok:
-                    cur = f"O{n:05d}"                 # sub-program called from main program
+                elif self._run_prog_ok or self.classic is not True:
+                    cur = f"O{n:05d}"                 # sub-program called from the main program (and always on an
+                                                      # NGC: Q500 stays the main program there)
                 else:
                     # #4115 does not match Q500's internal-memory program (e.g. running from USB / FNC):
                     # drop main_program so CycleEngine latches the actual executing program from #4115.
@@ -377,6 +411,8 @@ class HaasMdcDriver(Driver):
                 self.q600 = False
                 return out
             self.q600 = True
+            if self.classic is None and len(a) >= 3 and a[1].lstrip("#") == str(v):
+                self.classic = True                # only a Classic control echoes the variable number
             val = parse_q600(a, v)
             if val is not None:
                 out[v] = val
@@ -394,6 +430,8 @@ class HaasMdcDriver(Driver):
             out.append("   on the control: Settings > 143 Machine Data Collect = 5051 (NGC; classic: ON + serial)")
         else:
             out.append(f"CONNECT OK - commands {'with' if self.prefix else 'without'} '?'")
+            kind = {True: "Classic", False: "NGC"}.get(self.classic, "not known yet")
+            out.append(f"   software version (Q101): {self.version or '-'} -> {kind} control")
             for q in PROBE_QUERIES:
                 try:
                     out.append(f"   {q}: {', '.join(self.ask(q))}")

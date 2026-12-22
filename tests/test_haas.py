@@ -551,3 +551,47 @@ def test_memory_program_subprogram_keeps_main_program(monkeypatch):
         d.close()
     finally:
         f.close()
+
+
+def test_classic_version():
+    from machine_monitor.drivers.haas_mdc import is_classic_version
+    assert is_classic_version("100.22.000.1021") is False          # NGC (Haas RD0063)
+    assert is_classic_version("M18.27") is True and is_classic_version("L11.02") is True   # Classic mill / lathe
+    assert is_classic_version("") is None and is_classic_version(None) is None and is_classic_version("X") is None
+
+
+def test_ngc_early_subprogram_keeps_main_program(monkeypatch):
+    """NGC: a sub-program called within the first poll must not be taken for a USB/FNC run -
+    Q500 stays the main program (the USB/FNC handling is Classic only)."""
+    import machine_monitor.drivers.haas_mdc as mdc
+    clock = {"t": 6_000_000.0}
+    monkeypatch.setattr(mdc.time, "time", lambda: clock["t"])
+    f = FakeHaas({**BASE, "Q101": "SOFTWARE VERSION, 100.22.000.1021",
+                  "Q600 3023": "MACRO, 0.0", "Q600 3024": "MACRO, 60.0", "Q600 4115": "MACRO, 1234.0"})
+    try:
+        d = drv(f.port)
+        d.connect()
+        assert d.classic is False and d.version == "100.22.000.1021"
+        d.read()
+        f.answers["Q500"] = "STATUS BUSY"
+        for i, o_num in ((1, 2500.0), (2, 2500.0), (3, 1234.0)):     # sub-program O2500 right at the start
+            clock["t"] += 1
+            f.answers["Q600 3023"] = f"MACRO, {float(i)}"
+            f.answers["Q600 4115"] = f"MACRO, {o_num}"
+            s = d.read()
+            assert s.main_program == "O01234" and not s.extra.get("fnc")
+        assert s.current_program == "O01234"
+        d.close()
+    finally:
+        f.close()
+
+
+def test_classic_detected_from_q101(monkeypatch):
+    f = FakeHaas({**BASE, "Q101": "SOFTWARE VERSION, M18.27"}, classic=True)
+    try:
+        d = drv(f.port)
+        d.connect()
+        assert d.classic is True and d.version == "M18.27"
+        d.close()
+    finally:
+        f.close()

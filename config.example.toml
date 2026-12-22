@@ -22,7 +22,7 @@ count_mdi_as_cycles = false
 # Names that are never taken as the main program (only matters for controls
 # that don't report the main program themselves). Regular expressions.
 subprogram_patterns = [
-  '^O?9\d{3}$',            # Fanuc M/G-code macros O9000-O9999
+  '^O?0*9\d{3}$',          # Fanuc / Haas M/G-code macros O9000-O9999 (also O09001)
   '^L\d+',                 # Siemens L-subprograms
   '\.SPF$',                # Siemens sub-program files
   '^CYCLE\d+',             # Siemens cycles
