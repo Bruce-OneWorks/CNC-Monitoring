@@ -31,7 +31,7 @@ Scripts ending in `_pi` work on the Raspberry Pi from this PC (over SSH, with th
 | `backup_pi.bat` | Copies the newest nightly database backup from the Pi to `backups\` on this PC. |
 | `reset_admin_pi.bat` | Sets a new admin password for the Settings page (when it was forgotten). |
 | `mount_share_pi.bat` | Makes a network drive with NC programs (e.g. N:) readable for the monitor on the Pi. |
-| `db_stats_pi.bat` | How big the database is and how fast it grows. |
+| `db_stats_pi.bat` | How big the database is and how fast it grows. Also in the dashboard: ⚙ Settings → Storage. |
 
 ## Machine-specific setup
 

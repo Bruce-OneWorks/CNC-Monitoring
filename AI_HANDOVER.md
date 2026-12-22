@@ -79,6 +79,7 @@ add a test with the observed pattern first.
 | `machine_monitor/store.py` | SQLite: `machines`, `state_segments`, `cycles` (auto-migrates new columns). Live status in memory, persisted once a minute (SD card friendly) |
 | `machine_monitor/web.py` | HTTP server + JSON API (`/api/overview`, `/timeline`, `/cycles`, `/programs`, `/search`, `/cycles.csv`) |
 | `machine_monitor/groups.py` | machine groups and which machines count in the numbers of all machines (see 5r) |
+| `machine_monitor/storage.py` | Settings › Storage: disk space, database size per table and growth, the other files the monitor keeps (read-only) |
 | `machine_monitor/static/index.html` | the whole dashboard: vanilla JS + SVG, no external libraries |
 | `machine_monitor/drivers/*.py` | `siemens_opcua.py`, `heidenhain_lsv2.py`, `fanuc_focas.py` (ctypes), `dmg_mdc.py`, `haas_mdc.py`, `haas_mtconnect.py`, `mtconnect.py`, `bambu_mqtt.py` (stdlib TLS MQTT 3.1.1), `simulator.py` |
 | `config.example.toml` | all options with comments; copy to `config.toml` |
@@ -816,3 +817,6 @@ on the Pi - CRLF would break bash) and CRLF for `*.bat`. New sites: `GETTING_STA
   The card's title then only shows the period (the tab has the name). `fillMachineSel()` builds the header dropdown: optgroup
   *Groups* (the current one has value "", the others `g:<id>`) + optgroup *Machines* (all, in overview order); picking `g:<id>`
   = clicking that tab.
+- Storage (2026-12-22): `machine_monitor/storage.py` + Settings › Storage (`showStorage`), `GET /api/storage` (admin).
+  Only figures, deletes nothing (on purpose). The same numbers `--db-stats` / `tools\db_stats_pi.bat` print, plus the other
+  folders and the disk; cached 5 min because `dbstat` reads the whole database.

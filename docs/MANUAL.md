@@ -260,6 +260,22 @@ does count.
 machine by **⠿**, or use **↑ ↓**, and click **Save**. The cards, the timeline and the machine list follow it. Each group has its own
 order. Without a chosen order the machines are in the order of ⚙ Settings → Machines, and a new machine goes to the end.
 
+## Storage
+
+**⚙ Settings → Storage** shows how much room the monitor takes and how much is left on the disk of the PC or Raspberry Pi
+it runs on:
+
+- **Free space**, and a bar with what the monitor uses, what everything else on the disk uses, and what is free.
+- **How fast it grows**, and for how long the free space lasts at that rate. On a Raspberry Pi this includes the nightly copies of
+  the database (the last 14 nights are kept).
+- **What the monitor keeps**: the monitoring data (the database), the nightly copies, copies of NC programs that were replaced
+  from the dashboard, PLC message files, settings backups, the log and the previous version kept for a rollback. Under
+  *Database per table* you see what takes the most room.
+
+It only shows figures: nothing is deleted from here. When less than 10 % or less than 1 GB is free, the page shows a warning.
+The figures are measured when you open the page (a large database takes a few seconds) and kept for 5 minutes;
+**Measure again** measures at once.
+
 ## Waiting for a robot or an operator
 
 Some waiting looks like running to the control: a robot handshake macro, a robot loading program between

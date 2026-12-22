@@ -43,7 +43,7 @@ def cached(key, fn, span: float):
 
 
 def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settings=None, defaults=None,
-                 notifier=None, groups=None):
+                 notifier=None, groups=None, storage=None):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -191,6 +191,11 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                     # str: a name in config.toml can also be a number (name = 2600)
                     return self._json({"available": True, **groups.page(), "machines": [
                         {"id": m["id"], "name": str(m["values"].get("name") or m["id"]), "control": m["control"]} for m in settings.machines()["machines"]]})
+                if u.path == "/api/storage":
+                    self._admin()
+                    if storage is None:
+                        return self._json({"available": False})
+                    return self._json({"available": True, **storage.report(fresh=q.get("fresh") == "1")})
                 if u.path == "/api/notify":
                     self._admin()
                     if notifier is None:
@@ -370,10 +375,10 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
 
 
 def serve(store: Store, host: str, port: int, plc_jobs=None, transfers=None, source_url=None,
-          settings=None, defaults=None, notifier=None, groups=None) -> ThreadingHTTPServer:
+          settings=None, defaults=None, notifier=None, groups=None, storage=None) -> ThreadingHTTPServer:
     from . import __version__, LICENSE, SOURCE_URL
     about = {"version": __version__, "license": LICENSE, "source_url": source_url or SOURCE_URL}
     srv = ThreadingHTTPServer((host, port), make_handler(store, plc_jobs, transfers, about, settings, defaults,
-                                                            notifier, groups))
+                                                            notifier, groups, storage))
     srv.daemon_threads = True
     return srv

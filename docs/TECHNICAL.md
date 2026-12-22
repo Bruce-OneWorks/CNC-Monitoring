@@ -141,6 +141,16 @@ dashboard with its own numbers, timeline, tables, CSV and week record. `?group=g
 - API: `GET /api/overview` has `groups`, `not_counted` and `week.groups`; `cycles`, `cycles.csv`, `programs` and `search` take `group=`.
   With the admin password: `GET /api/groups`, `POST /api/settings/groups`.
 
+### Storage
+
+- `machine_monitor/storage.py`, ⚙ Settings → *Storage*, `GET /api/storage` (admin password; `?fresh=1` measures again).
+  Read-only: the database (size of `.db` + `-wal` + `-shm`, rows and size per table from SQLite's `dbstat`, growth per day
+  since the oldest record), the folders the monitor writes (`data/transfer_backup`, `transfer_tmp`, `plc_*`, `demo_files`,
+  `config_backup`, `monitor.log*`, the rest of `data/`), `~/backups/monitor-*.db` and `~/machine-monitoring.previous.tgz`
+  (Raspberry Pi), and `shutil.disk_usage` of the data folder.
+- Growth on the disk = database growth × (1 + nightly copies kept, max 14). Warning below 10 % or 1 GB free.
+- Measured on request, kept 5 minutes, one measurement at a time.
+
 ### E-mail notifications
 Settings page → **E-mail notifications**. One e-mail when a problem starts, not again while it lasts:
 - **every new alarm** except the ones on the *Don't e-mail* list (so a new kind of problem is never missed); door / guard open alarms are skipped by default ("Skip door open");

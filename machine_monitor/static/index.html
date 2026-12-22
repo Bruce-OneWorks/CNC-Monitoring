@@ -309,7 +309,14 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 #setDlg table { width: 100%; border-collapse: collapse; font-size: 13px; }
 #setDlg th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 #setDlg td { padding: 7px 8px; border-bottom: 1px solid var(--grid); }
-#setDlg td.r { text-align: right; }
+#setDlg td.r, #setDlg th.r { text-align: right; }
+.stdisk { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; background: var(--bg); }
+.stbig { font-size: 15px; margin-bottom: 8px; } .stbig b { font-size: 22px; }
+.stbar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--grid); }
+.stbar i { display: block; height: 100%; }
+#setDlg .sttbl td:first-child { white-space: normal; }
+.stleg .sw { margin-right: 5px; vertical-align: -1px; }
+.stleg { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 12px; color: var(--text2); }
 /* machine groups in settings */
 .gpick tbody tr { cursor: pointer; } .gpick tbody tr:hover { background: var(--grid); } .gpick tr[hidden] { display: none; }
 #setDlg .gpick th:first-child, #setDlg .gpick th:nth-child(2) { width: 24px; }
@@ -333,6 +340,7 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
   #setNav { flex: none; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); padding: 0 0 8px; }
   #setNav button { white-space: nowrap; padding: 6px 9px; }
   #setNav .out { margin: 0 0 0 auto; }
+  #setDlg .stx { display: none; }   /* Storage: files and how long kept - no room on a phone */
 }
 .card .tlife { margin-top: 8px; font-size: 12px; color: var(--text2); padding: 3px 8px; border-radius: 6px;
   background: var(--surface2, rgba(127,127,127,.08)); display: inline-block; }
@@ -2430,6 +2438,7 @@ const SETCATS = [
   { key: "machines", label: "Machines", show: () => loadMachines() },
   { key: "groups", label: "Machine groups", show: () => showGroups() },
   { key: "notify", label: "E-mail notifications", show: () => showNotify() },
+  { key: "storage", label: "Storage", show: () => showStorage() },
 ];
 function renderNav() {
   const nav = $("#setNav"); nav.hidden = !SET.token;
@@ -2738,6 +2747,48 @@ async function showGroups() {
     after: async () => { const y = $("#setPage").scrollTop; refreshAll(); await showGroups(); $("#setPage").scrollTop = y; return "Saved."; } });
 }
 // ---- e-mail notifications (data/notify.json on the monitor)
+// Storage: how much space the monitor's data takes and how much is left. Only figures - nothing can be deleted here.
+const STORE_NAMES = { state_segments: "State history", cycles: "Part cycles", alarms: "Alarms & messages", transfers: "Program transfers",
+  tool_life: "Tool life readings", daily_state: "Daily totals (states)", daily_prog: "Daily totals (programs)", daily_done: "Daily totals (done)", machines: "Machines" };
+const fmtGB = (b) => b == null ? "–" : b >= 1e12 ? `${(b / 1e12).toFixed(2)} TB` : b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : b >= 1e3 ? `${Math.round(b / 1e3)} kB` : `${b} B`;
+async function showStorage(fresh) {
+  const here = setPage("storage", "Storage");
+  setBody.innerHTML = `<p class="hint">Measuring … (a large database takes a few seconds)</p>`;
+  let d;
+  try { d = await sapi("api/storage" + (fresh ? "?fresh=1" : "")); if (!here()) return; }
+  catch (e) { if (!here()) return; if (e.login) return showLogin(); setBody.innerHTML = `<p class="smsg err">${esc(e.message)}</p>`; return; }
+  if (!d.available) { setBody.innerHTML = `<p class="hint">Not available on this monitor.</p>`; return; }
+  const k = d.disk, db = d.database, ours = db.bytes + d.parts.reduce((a, p) => a + p.bytes, 0);
+  const room = k.used + k.free || 1;   // without the part of the disk only the system may use
+  const pc = (b) => `${Math.max(b / room * 100, b ? 0.4 : 0).toFixed(2)}%`;
+  const yrs = d.years_left == null ? "" : d.years_left > 50 ? "more than 50 years" : d.years_left >= 2 ? `about ${Math.round(d.years_left)} years`
+    : d.years_left >= 1 / 6 ? `about ${Math.round(d.years_left * 12)} months` : `about ${Math.max(1, Math.round(d.years_left * 365))} days`;
+  const month = d.grow_per_day ? `${fmtGB(d.grow_per_day * 30.4)} a month` : "";
+  const row = (label, help, b, files, keep) => `<tr><td><b>${esc(label)}</b>${help ? `<div class="hint">${esc(help)}</div>` : ""}</td>
+    <td class="r">${fmtGB(b)}</td><td class="r stx">${files == null ? "" : files}</td><td class="stx">${esc(keep || "")}</td></tr>`;
+  setBody.innerHTML = `
+    ${d.warn ? `<p class="smsg err" style="margin:0 0 12px">⚠ Little space left on this disk: ${fmtGB(k.free)} free. Free up space or move the monitor to a larger disk before it is full - the monitor stops recording then.</p>` : ""}
+    <div class="stdisk">
+      <div class="stbig"><b>${fmtGB(k.free)}</b> free of ${fmtGB(k.total)}</div>
+      <div class="stbar" role="img" aria-label="Disk: ${fmtGB(ours)} monitor, ${fmtGB(k.used - ours)} other, ${fmtGB(k.free)} free">
+        <i style="width:${pc(ours)};background:var(--run-bar)"></i><i style="width:${pc(Math.max(k.used - ours, 0))};background:var(--offline)"></i></div>
+      <div class="stleg"><span><i class="sw" style="--c:var(--run-bar)"></i>Machine monitoring ${fmtGB(ours)}</span>
+        <span><i class="sw" style="--c:var(--offline)"></i>Everything else on the disk ${fmtGB(Math.max(k.used - ours, 0))}</span><span><i class="sw" style="--c:var(--grid)"></i>Free ${fmtGB(k.free)}</span></div>
+      ${yrs ? `<p class="hint" style="margin:8px 0 0">The monitor takes about ${month} more${d.parts.some((p) => p.key === "db_copies") ? " (with its nightly copies)" : ""}. At that rate the free space lasts ${yrs}.</p>` : ""}
+    </div>
+    <table class="sttbl" style="margin-top:14px"><thead><tr><th>What the monitor keeps</th><th class="r">Size</th><th class="r stx">Files</th><th class="stx">Kept</th></tr></thead><tbody>
+      ${row("Monitoring data (database)", (db.since ? `Since ${new Date(db.since * 1000).toLocaleDateString()}` : "") + (db.per_day ? ` · grows about ${fmtGB(db.per_day * 30.4)} a month` : ""), db.bytes, null, "everything, for the history")}
+      ${d.parts.map((p) => row(p.label, p.help, p.bytes, p.files, p.keep)).join("")}
+      <tr><td><b>Total</b></td><td class="r"><b>${fmtGB(ours)}</b></td><td class="stx"></td><td class="stx"></td></tr>
+    </tbody></table>
+    <details style="margin-top:12px"><summary>Database per table</summary>
+      <table style="margin-top:6px"><thead><tr><th>Table</th><th class="r">Rows</th><th class="r">Size</th></tr></thead><tbody>
+      ${db.tables.map((t) => `<tr><td>${esc(STORE_NAMES[t.name] || t.name)} <span class="hint">${esc(t.name)}</span></td><td class="r">${t.rows.toLocaleString()}</td><td class="r">${t.bytes == null ? "–" : fmtGB(t.bytes)}</td></tr>`).join("")}
+      </tbody></table></details>
+    <p class="hint" style="margin-top:12px">Measured ${new Date(d.measured * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} on the disk of ${esc(k.path)}. Only figures: nothing is deleted from here.</p>`;
+  $("#setActs").innerHTML = `<button type="button" class="btn sec" id="stAgain">Measure again</button>`;
+  $("#stAgain").onclick = () => showStorage(true);
+}
 async function showNotify() {
   const here = setPage("notify", "E-mail notifications");
   setBody.innerHTML = `<p class="hint">Reading …</p>`;
