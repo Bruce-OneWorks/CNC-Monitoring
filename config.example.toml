@@ -165,19 +165,21 @@ o8_digit_program_numbers = false       # true if the control has 8-digit O-numbe
 # host = "192.168.1.60"
 #
 # Machine Data Collection (Q-commands), port = Setting 143 on the control (empty = 5051) - the classic
-# control, or an NGC without MTConnect. No native alarm texts, so on ALARM ON the driver infers common
-# hardware alarms from discrete inputs (#1000-#1063) compared against the healthy baseline, with a
-# "Control / Servo alarm" fallback. Only one program may connect to it at a time:
+# control, or an NGC without MTConnect. No alarm texts from the control. Only one program may connect to it at a time:
 # [[machine]]
 # id = "m16"
-# name = "ST-20"
+# name = "Mini Mill"
 # control = "haas"
 # host = "192.168.1.61"       # classic control: the serial to Ethernet converter's IP
-# alarm_inputs = false        # optional: disable discrete-input alarm inference
+# Optional, Classic controls only (an NGC doesn't answer #1000-#1063): alarm texts from the discrete inputs.
+# Off unless set - Haas doesn't document the inputs per model and they differ (on a lathe "low lube" is the
+# hydraulic unit). Check the inputs with --probe first.
+# alarm_inputs = "classic_mill"   # the built-in Classic mill list (#1007 E-stop, #1008 door, #1011 air, ...)
 # alarm_macro = 520           # optional: staging variable your G-code / #3000 macros set before alarming
 # [machine.alarm_macro_texts]
 # 1015 = "Spindle load limit exceeded"
-# [[machine.alarm_inputs]]    # optional: override built-in Classic Mill mapping (var + normal/fault, or vars pair)
+# or your own list instead of "classic_mill" (var + normal/fault, or a vars pair):
+# [[machine.alarm_inputs]]
 # var = 1007
 # normal = 1                  # 1 = healthy, 0 = fault (omit to auto-learn baseline while idle/running)
 # code = "#1007"
