@@ -43,7 +43,8 @@ The monitor talks to the control over the network, in the control's own language
 | **SIEMENS SINUMERIK** | The **OPC UA** option, switched on, and a user with read rights. | The OPC UA licence (*Access MyMachine / OPC UA*). |
 | **HEIDENHAIN** | The **DNC option (#18)**. The LSV2 port 19000 must be reachable. | Option 18, "HEIDENHAIN DNC". |
 | **DMG MORI** (CELOS, IoTconnector) | The **Machine Data Connector (MDC)**. | The MDC / IoTconnector. |
-| **Haas** | NGC: *Settings > Network > MTConnect* on. Or Setting 143 (Machine Data Collection). | Nothing – both are built in. |
+| **Haas NGC** (from about 2017) | *Settings > Network > MTConnect* on. | Nothing – it's built in. |
+| **Haas classic** (before NGC) | Setting 143 (Machine Data Collection) on. | Nothing, but a serial to Ethernet converter if it has no network. |
 | **Other** (Okuma, Mazak, …) | An MTConnect agent. | MTConnect. |
 
 **FANUC and Windows:** on Windows the monitor needs FANUC's FOCAS2 library (*Fwlib32.dll* and friends, FANUC

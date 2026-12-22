@@ -277,6 +277,28 @@ def test_haas_connection_choice_picks_the_driver():
     assert make_driver({**base, "protocol": "mtconnect", "port": 8083}).cfg["port"] == 8083
 
 
+def test_new_machine_starts_as_ngc_and_old_ones_stay_the_same(tmp_path):
+    """No protocol in config.toml has always meant Setting 143: that must not change under a machine that works."""
+    import tomllib
+    from machine_monitor.admin import Admin
+    from machine_monitor.drivers.haas_mdc import HaasMdcDriver
+    from machine_monitor.drivers.haas_mtconnect import HaasMTConnectDriver
+    from machine_monitor.settings import FIELDS, SettingsService
+    f = next(x for x in FIELDS if x["key"] == "protocol")
+    assert f["new_value"] == f["options"][0][0] == "mtconnect" and f["default"] == "mdc"
+    cfg = tmp_path / "config.toml"
+    cfg.write_text('[[machine]]\nid = "old"\nname = "VF-2"\ncontrol = "haas"\nhost = "192.0.2.1"\n', encoding="utf-8")
+    s = SettingsService(str(cfg), str(tmp_path), Admin(str(tmp_path)))
+    ms = lambda: {m["id"]: m for m in tomllib.loads(cfg.read_text(encoding="utf-8"))["machine"]}
+    assert s.machines()["machines"][0]["values"]["protocol"] == "mdc"                   # shown as Classic ...
+    s.save({"id": "old", "control": "haas", "values": {**s.machines()["machines"][0]["values"], "name": "VF-2 left"}})
+    assert ms()["old"]["name"] == "VF-2 left" and isinstance(make_driver(ms()["old"]), HaasMdcDriver)    # ... and stays that
+    for mid, proto, cls in (("ngc", "mtconnect", HaasMTConnectDriver), ("classic", "mdc", HaasMdcDriver)):
+        s.save({"id": mid, "new": True, "control": "haas", "values": {"name": mid, "host": "192.0.2.2", "protocol": proto}})
+        assert isinstance(make_driver(ms()[mid]), cls)
+    assert ms()["ngc"]["protocol"] == "mtconnect"
+
+
 def test_haas_port_of_the_other_connection_is_explained():
     from machine_monitor.doctor import _target
     from machine_monitor.settings import haas_port_hint

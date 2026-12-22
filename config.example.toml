@@ -155,8 +155,7 @@ o8_digit_program_numbers = false       # true if the control has 8-digit O-numbe
 #   discover the server first with:  python run.py --browse 192.168.1.50   (or tools\browse_opcua_pi.bat)
 
 # --- Haas -----------------------------------------------------------------------------------------
-# NGC: the built-in MTConnect agent (Settings > Network > MTConnect ON) - recommended: also alarm texts, and it
-# survives network drops:
+# Haas NGC (from about 2017): the built-in MTConnect agent (Settings > Network > MTConnect ON), also alarm texts:
 # [[machine]]
 # id = "m15"
 # name = "VF-2"
@@ -164,12 +163,13 @@ o8_digit_program_numbers = false       # true if the control has 8-digit O-numbe
 # protocol = "mtconnect"      # port empty = 8082
 # host = "192.168.1.60"
 #
-# Machine Data Collection (Q-commands), port = Setting 143 on the control (empty = 5051) - the classic
-# control, or an NGC without MTConnect. No alarm texts from the control. Only one program may connect to it at a time:
+# Haas classic (before NGC), or an NGC without MTConnect: Machine Data Collection (Q-commands), port = Setting 143 on
+# the control (empty = 5051). No alarm texts from the control; only one program may connect to it at a time:
 # [[machine]]
 # id = "m16"
 # name = "Mini Mill"
 # control = "haas"
+# protocol = "mdc"            # also what it is without this line
 # host = "192.168.1.61"       # classic control: the serial to Ethernet converter's IP
 # Optional, Classic controls only (an NGC doesn't answer #1000-#1063): alarm texts from the discrete inputs.
 # Off unless set - Haas doesn't document the inputs per model and they differ (on a lathe "low lube" is the

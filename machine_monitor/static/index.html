@@ -2495,6 +2495,7 @@ function showEdit(m) {
   SET.edit = m;
   $("#setTitle").textContent = m.isNew ? "Add machine" : `Edit ${m.values.name || m.id}`;
   const fields = SET.data.fields.filter((f) => !f.controls || f.controls.includes(m.control));
+  if (m.isNew) fields.forEach((f) => { if (f.new_value != null && m.values[f.key] == null) m.values[f.key] = f.new_value; });
   const main = fields.filter((f) => ["name", "host", "protocol", "port", "enabled", "username", "password", "security", "serial", "access_code"].includes(f.key));
   const warm = fields.filter((f) => f.key === "warmup_programs");
   const opal = fields.filter((f) => f.key === "operator_alarms");
