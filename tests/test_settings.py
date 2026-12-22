@@ -87,8 +87,15 @@ def test_checked_refuses_side_effects():
 
 
 def test_wait_names():
-    assert name_to_pattern("9021") == "^O?9021$" and name_to_pattern("O9021") == "^O?9021$"
+    assert name_to_pattern("9021") == r"^O?0*9021(\.nc)?$"
+    assert name_to_pattern("O9021") == r"^O?0*9021(\.nc)?$"
+    assert pattern_to_name(r"^O?0*9021(\.nc)?$") == "9021"
     assert pattern_to_name("^O?9021$") == "9021"
+    assert pattern_to_name("^O?0*9021$") == "9021"
+    for variant in ("2020", "O2020", "O02020", "O002020", "O02020.NC"):
+        pat = name_to_pattern(variant)
+        assert pat == r"^O?0*2020(\.nc)?$"
+        assert pattern_to_name(pat) == "2020"
     p = name_to_pattern("LOAD_PRODUCT_0.H")
     assert pattern_to_name(p) == "LOAD_PRODUCT_0.H"
     assert name_to_pattern("^LOAD") == "^LOAD" and pattern_to_name("^LOAD") == "^LOAD"
@@ -107,7 +114,7 @@ def test_service_save_test_values(tmp_path):
     assert r["changed"] and seen == ["m1"]
     m1 = tomllib.loads(cfg.read_text())["machine"][0]
     assert m1["name"] == "Puma" and m1["transfer"] == "read" and "part_count_macro" not in m1   # default not added
-    assert m1["wait"][0]["program"] == "^O?9021$"
+    assert m1["wait"][0]["program"] == r"^O?0*9021(\.nc)?$"
     assert os.path.exists(tmp_path / "data" / "config.deployed.toml")       # the pre-edit version, for deploy.bat
     assert os.listdir(tmp_path / "data" / "config_backup")
     assert svc.save({"id": "m1", "control": "fanuc", "values": {"name": "Puma"},
@@ -171,7 +178,7 @@ def test_warmup_programs_field(tmp_path):
     svc.save({"id": "m2", "control": "heidenhain", "values": {"name": "DVF", "host": "192.168.1.22",
               "warmup_programs": "9000, WARMUP.H"}, "wait": []})
     m2 = tomllib.loads(cfg.read_text())["machine"][1]
-    assert m2["warmup_programs"] == ["^O?9000$", "^WARMUP\\.H$"]
+    assert m2["warmup_programs"] == [r"^O?0*9000(\.nc)?$", "^WARMUP\\.H$"]
     assert svc.machines()["machines"][1]["values"]["warmup_programs"] == "9000, WARMUP.H"
     svc.save({"id": "m2", "control": "heidenhain", "values": {"name": "DVF", "host": "192.168.1.22",
               "warmup_programs": ""}, "wait": []})

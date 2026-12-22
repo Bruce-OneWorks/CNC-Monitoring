@@ -9,10 +9,13 @@ and asks one question at a time:
                                                      as one field, without a comma; "STATUS, BUSY" also read)
               status words: IDLE, BUSY, FEED HOLD, DOOR HOLD, SINGLE BLOCK STOP, ALARM ON
     ?Q402  -> M30 #1, 380                           (M30 part counter #1 - also while a program runs)
+    ?Q101  -> SOFTWARE VERSION, 100.22.000.1021     (NGC versions start with "100."; Classic mills M1.xx-M18.xx,
+                                                     lathes L2.xx-L11.xx - Haas reference document RD0063)
     ?Q104  -> MODE, MEM                             (MEM, MDI, MDI_JOG / MEM_JOG = handle jog, ZERO, STARTUP_MODE
                                                      = power-up homing, ...)
     ?Q201  -> USING TOOL, 4
-    ?Q600 n -> MACRO, 24.323                        (macro / system variable n; "MACRO, ?, ..." if not readable)
+    ?Q600 n -> MACRO, 24.323                        (macro / system variable n; classic: MACRO, n, 24.323;
+                                                     "MACRO, ?, ..." if not readable)
 Commands end with a newline (NGC: "?Q500\n"); the classic control gets CR LF.
 An unknown command is answered with "?, ?Q105". Answers start with ">" and end with CR LF; the classic control
 wraps them in STX (0x02) ... ETB (0x17). Nothing is ever written: no E-commands (those write macro variables).
@@ -31,9 +34,12 @@ Verified on a VF-3SS, NGC 100.22 (2026-12-10, docs/HAAS_TEST_PLAN.md):
 - The M30 counter #1 (Q402, else PARTS from Q500) is the completion signal: it ticks at M30, so a RESET
   without a tick is an aborted cycle.
 - Program: Q500 names the selected program only when its file name is an O number (O01234.nc), and nothing
-  while BUSY; macro #4115 (last O number) is the program running right now, sub-programs included. So the
-  main program is Q500's name when it has one (kept while BUSY), the current program #4115 while in a cycle
-  (the engine latches the first one as the part's name when Q500 had none).
+  while BUSY; macro #4115 (last O number) is the program running right now, sub-programs included. On Classic
+  Haas controls running a program from USB/FNC, Q500 keeps reporting the program selected in internal memory
+  while #4115 reports the executing program: when #4115 disagrees with Q500 from the start of a run, main_program
+  is dropped so the engine latches #4115 (and keeps dropping that stale Q500 name on idle/M30 until another
+  program matches). Only on a Classic control (Q101 version not "100.", or 3-field Q600 answers): on an NGC a
+  sub-program called in the first second would look the same, so the NGC keeps Q500 as the main program.
 - A Reset pressed while Single Block is on leaves Q500 on SINGLE BLOCK STOP until the next Reset or start.
   Macro #3024 (last cycle time) changes at every program end (M30 and Reset): after such a change, SINGLE BLOCK
   STOP means idle until the part timer moves again.
@@ -46,6 +52,7 @@ Verified on a VF-3SS, NGC 100.22 (2026-12-10, docs/HAAS_TEST_PLAN.md):
 """
 from __future__ import annotations
 
+import re
 import socket
 import time
 
@@ -98,6 +105,43 @@ def map_mode(mode: str | None) -> Mode:
     return Mode.MANUAL
 
 
+def parse_q600(fields: list[str], var: int) -> float | None:
+    """Parse a Q600 <var> answer.
+    NGC: 'MACRO, 24.323' (2 fields) or 'MACRO, ?, Q6004115' (unreadable).
+    Classic Haas: 'MACRO, 3023, 24.323' (3 fields: variable number echoed in field 1; older builds: 'ACRO')."""
+    if len(fields) < 2 or "ACRO" not in fields[0].upper():
+        return None
+    if len(fields) >= 3:
+        if fields[1].lstrip("#") != str(var):
+            return None
+        raw = fields[2]
+    else:
+        raw = fields[1]
+    try:
+        return float(raw)
+    except ValueError:
+        return None
+
+
+def is_classic_version(version: str | None) -> bool | None:
+    """Q101 software version -> True for a Classic control, False for an NGC, None when unknown.
+    Haas RD0063: NGC versions start with '100.'; Classic mills M1.xx-M18.xx, lathes L2.xx-L11.xx."""
+    v = (version or "").strip()
+    if not v:
+        return None
+    if v.startswith("100."):
+        return False
+    if v[:1].upper() in ("M", "L") and v[1:2].isdigit():
+        return True
+    return None
+
+
+def _o_number(name: str | None) -> int | None:
+    """'O002020' / 'O02020' / '2020' -> 2020; None when not an O-number."""
+    m = re.fullmatch(r"[Oo]?0*(\d+)", (name or "").strip())
+    return int(m.group(1)) if m else None
+
+
 def parse_q500(fields: list[str]) -> dict:
     """PROGRAM, O01234, IDLE, PARTS, 380  |  STATUS BUSY  |  STATUS, BUSY  ->  {program, status, parts}
     (missing = not in it)."""
@@ -134,8 +178,13 @@ class HaasMdcDriver(Driver):
         self.q402 = None                           # None = not tried yet, False = this control doesn't know Q402
         self.q600 = None                           # None = not tried yet, False = this control doesn't know Q600
         self._timer = None                         # (part timer #3023, when it last changed) while BUSY
+        self._timer_works = False                  # True once #3023 has been seen advancing
         self._last_cycle = None                    # macro #3024 at the previous poll
         self._ended_at = None                      # part timer value when a program end (M30/Reset) was seen
+        self._run_prog_ok = None                   # True once #4115 matches Q500 during the current run
+        self._fnc_prog = None                      # stale Q500 internal-memory name seen during USB/FNC run
+        self.version = None                        # Q101 software version, read once per connection
+        self.classic = None                        # True = Classic control, False = NGC, None = not known yet
 
     # ---- connection --------------------------------------------------------------------------------------
     def _port(self):
@@ -153,12 +202,16 @@ class HaasMdcDriver(Driver):
                               f"(Setting 143 must be {port}) ({e})") from e
         self.buf = b""
         self._timer = self._last_cycle = self._ended_at = None
+        self._timer_works = False
+        self._run_prog_ok = None
+        self._fnc_prog = None
         prefixes = [self.prefix] if self.prefix is not None else ["?", ""]
         unknown = 0
         for p in prefixes:
             self.prefix = p
             try:
                 self.ask("Q100")
+                self._read_version()
                 return
             except QUnknown:
                 unknown += 1
@@ -173,6 +226,20 @@ class HaasMdcDriver(Driver):
         raise DriverError(f"Haas MDC: the control accepts port {port} but does not answer - Setting 143 can hang "
                           f"after a network drop: set Setting 143 to 0 and back to {port}. Also check that no other "
                           f"program is connected to it (only one at a time).")
+
+    def _read_version(self) -> None:
+        """Q101 once per connection: tells a Classic control from an NGC (only Classic gets the USB/FNC handling)."""
+        try:
+            a = self.ask("Q101")
+        except QUnknown:
+            return
+        except DriverError:
+            return
+        if len(a) >= 2 and "VERSION" in a[0].upper():
+            self.version = a[1].strip()
+            c = is_classic_version(self.version)
+            if c is not None:
+                self.classic = c
 
     def close(self) -> None:
         if self.sock is not None:
@@ -271,9 +338,12 @@ class HaasMdcDriver(Driver):
 
         # M00 / M01 / #3006: Q500 stays BUSY, but the part timer stops counting
         if exec_state == ExecState.RUNNING and t is not None:
-            if self._timer is None or t != self._timer[0]:
+            if self._timer is None:
                 self._timer = (t, now)
-            elif now - self._timer[1] >= STOP_AFTER_S:
+            elif t != self._timer[0]:
+                self._timer = (t, now)
+                self._timer_works = True
+            elif (self._timer_works or t > 0) and now - self._timer[1] >= STOP_AFTER_S:
                 exec_state = ExecState.PAUSED
                 extra["stop"] = "program stop (M00 / M01)"
         else:
@@ -297,8 +367,32 @@ class HaasMdcDriver(Driver):
             prog = None
         cur = prog
         o = macros.get(LAST_O)
-        if o and exec_state in (ExecState.RUNNING, ExecState.PAUSED) and mode != Mode.MDI:
-            cur = f"O{int(o):05d}"                 # the program running now (sub-programs included)
+        if exec_state in (ExecState.RUNNING, ExecState.PAUSED) and mode != Mode.MDI:
+            if o and int(o) > 0:
+                n = int(o)
+                if prog and _o_number(prog) == n:
+                    self._run_prog_ok = True
+                    self._fnc_prog = None
+                    cur = prog
+                elif self._run_prog_ok or self.classic is not True:
+                    cur = f"O{n:05d}"                 # sub-program called from the main program (and always on an
+                                                      # NGC: Q500 stays the main program there)
+                else:
+                    # #4115 does not match Q500's internal-memory program (e.g. running from USB / FNC):
+                    # drop main_program so CycleEngine latches the actual executing program from #4115.
+                    self._fnc_prog = prog
+                    prog = None
+                    cur = f"O{n:05d}"
+                    extra["fnc"] = True
+        else:
+            self._run_prog_ok = None
+            if prog and self._fnc_prog and prog == self._fnc_prog:
+                # Keep suppressing the stale internal-memory Q500 name after an FNC run (especially on
+                # the M30 -> IDLE poll, before CycleEngine closes the latched FNC cycle).
+                prog = None
+                cur = None
+            elif prog and self._fnc_prog and prog != self._fnc_prog:
+                self._fnc_prog = None
         return Sample(ts=now, online=True, exec_state=exec_state, mode=mode,
                       alarm=exec_state == ExecState.ALARM, main_program=prog, current_program=cur,
                       part_count=self.last["parts"], tool=self.last["tool"], extra=extra,
@@ -317,10 +411,11 @@ class HaasMdcDriver(Driver):
                 self.q600 = False
                 return out
             self.q600 = True
-            try:
-                out[v] = float(a[1])
-            except (IndexError, ValueError):     # "MACRO, ?, Q6004115": not readable on this control
-                pass
+            if self.classic is None and len(a) >= 3 and a[1].lstrip("#") == str(v):
+                self.classic = True                # only a Classic control echoes the variable number
+            val = parse_q600(a, v)
+            if val is not None:
+                out[v] = val
         return out
 
     # ---- --probe -----------------------------------------------------------------------------------------
@@ -335,6 +430,8 @@ class HaasMdcDriver(Driver):
             out.append("   on the control: Settings > 143 Machine Data Collect = 5051 (NGC; classic: ON + serial)")
         else:
             out.append(f"CONNECT OK - commands {'with' if self.prefix else 'without'} '?'")
+            kind = {True: "Classic", False: "NGC"}.get(self.classic, "not known yet")
+            out.append(f"   software version (Q101): {self.version or '-'} -> {kind} control")
             for q in PROBE_QUERIES:
                 try:
                     out.append(f"   {q}: {', '.join(self.ask(q))}")

@@ -157,14 +157,15 @@ def name_to_pattern(text: str) -> str:
         except re.error as e:
             raise ValueError(f"'{t}' is not a valid pattern: {e}")
         return t
-    m = re.fullmatch(r"[Oo]?(\d{1,8})", t)
+    m = re.fullmatch(r"[Oo]?(\d{1,8})(?:\.[Nn][Cc])?", t)
     if m:
-        return f"^O?{m.group(1)}$"
+        num = m.group(1).lstrip("0") or "0"
+        return rf"^O?0*{num}(\.nc)?$"
     return "^" + re.escape(t) + "$"
 
 
 def pattern_to_name(p: str) -> str:
-    m = re.fullmatch(r"\^O\?(\d{1,8})\$", p)
+    m = re.fullmatch(r"\^O\?(?:0\*)?(\d{1,8})(?:\(\\\.nc\)\?)?\$", p)
     if m:
         return m.group(1)
     if p.startswith("^") and p.endswith("$"):

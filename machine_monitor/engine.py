@@ -76,7 +76,7 @@ class EngineConfig:
     # regexes of warm-up programs: running one in AUTO is WARMUP - no cycle, no part, not machining time
     warmup_programs: list = field(default_factory=list)
     subprogram_patterns: list = field(default_factory=lambda: [
-        r"^O?9\d{3}$",          # Fanuc macro programs O9000-O9999 (M/G-code macros)
+        r"^O?0*9\d{3}$",        # Fanuc / Haas macro programs O9000-O9999 (M/G-code macros)
         r"^L\d+",               # Siemens L-subprograms
         r"\.SPF$",              # Siemens sub-program files
         r"^CYCLE\d+",           # Siemens standard cycles
@@ -132,6 +132,16 @@ def events_closed(events) -> bool:
     return any(isinstance(e, Cycle) for e in events)
 
 
+def _compile_program_re(p: str) -> re.Pattern:
+    """Compile a program-name regex. Legacy Settings O-number patterns ('^O?2020$', '^O?02020$')
+    also match differing leading-zero padding and an optional '.nc' extension."""
+    m = re.fullmatch(r"\^O\?(\d{1,8})\$", p)
+    if m:
+        num = m.group(1).lstrip("0") or "0"
+        return re.compile(rf"^O?0*{num}(\.nc)?$", re.I)
+    return re.compile(p, re.I)
+
+
 class CycleEngine:
     def __init__(self, machine_id: str, cfg: Optional[EngineConfig] = None,
                  has_completion_signal: bool = False):
@@ -141,10 +151,11 @@ class CycleEngine:
         self._wait_rules = []
         for r in self.cfg.wait_rules or []:
             on = "block" if r.get("block") else "program"
-            self._wait_rules.append((on, re.compile(r.get(on), re.I),
+            pat = re.compile(r.get(on), re.I) if on == "block" else _compile_program_re(r.get(on))
+            self._wait_rules.append((on, pat,
                                      "robot" if str(r.get("reason", "operator")).lower() == "robot" else "operator",
                                      "end" if str(r.get("action", "pause")).lower() == "end" else "pause"))
-        self._warm_re = [re.compile(p, re.I) for p in self.cfg.warmup_programs or []]
+        self._warm_re = [_compile_program_re(p) for p in self.cfg.warmup_programs or []]
         self._wait_action = None
         self._pending = None          # part counted, waiting for the program to really end
         self._handover = None         # open part saved by the previous run of the monitor (take_over)
