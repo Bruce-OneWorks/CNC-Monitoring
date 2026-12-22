@@ -39,7 +39,7 @@ def cached(key, fn, span: float):
 
 
 def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settings=None, defaults=None,
-                 notifier=None):
+                 notifier=None, groups=None):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -70,6 +70,16 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                 return max(0.0, min(100.0, float(val or 0)))
             except (TypeError, ValueError):
                 return 0.0
+
+        def _of_group(self, q, fetch, key=None, limit=None) -> list:
+            """Rows for ?machine=, for the machines of ?group=, or for all machines. Per machine, so that a limit
+            counts the rows of the group and not those of the other machines."""
+            mid = q.get("machine") or None
+            only = groups.machines(q.get("group", "")) if groups and not mid else None
+            if only is None:
+                return fetch(mid)
+            rows = sorted((r for m in only for r in fetch(m)), key=lambda r: -(r[key] or 0))
+            return rows[:limit]
 
         def _json(self, obj):
             self._send(200, json.dumps(obj, default=str).encode(), "application/json")
@@ -103,12 +113,13 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                         m.update(cached(("toolstat", m["id"], live.get("program"), live.get("tool_group"), live.get("tool")),
                                         lambda: store.tool_status(m["id"], live.get("program"), live), 1e9))
                         out.append(m)
+                    grp = groups.get() if groups else {"groups": [], "not_counted": []}
                     try:
-                        week = store.week_record(now)
+                        week = store.week_record(now, grp["not_counted"], {g["id"]: g["machines"] for g in grp["groups"]})
                     except Exception:
                         log.exception("week record")
                         week = None
-                    return self._json({"now": now, "from": t0, "to": t1, "machines": out, "week": week})
+                    return self._json({"now": now, "from": t0, "to": t1, "machines": out, "week": week, **grp})
                 if u.path == "/api/program-tools":
                     if not mid or not q.get("program"):
                         return self._send(400, b'{"error": "machine and program required"}', "application/json")
@@ -133,9 +144,10 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                 if u.path == "/api/timeline":
                     return self._json(store.segments(t0, t1, mid))
                 if u.path == "/api/cycles":
-                    return self._json(store.cycles(t0, t1, mid, q.get("program"), int(q.get("limit", 300))))
+                    n = int(q.get("limit", 300))
+                    return self._json(self._of_group(q, lambda m: store.cycles(t0, t1, m, q.get("program"), n), "start_ts", n))
                 if u.path == "/api/search":
-                    return self._json(store.search_programs(q.get("q", ""), mid))
+                    return self._json(self._of_group(q, lambda m: store.search_programs(q.get("q", ""), m), "last_ts", 200))
                 if u.path == "/api/plc-fetch":
                     if not plc_jobs or not mid:
                         return self._json({"supported": False})
@@ -148,6 +160,13 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                 if u.path == "/api/settings":
                     self._admin()
                     return self._json(settings.machines())
+                if u.path == "/api/groups":
+                    self._admin()
+                    if groups is None:
+                        return self._json({"available": False})
+                    # str: a name in config.toml can also be a number (name = 2600)
+                    return self._json({"available": True, **groups.page(), "machines": [
+                        {"id": m["id"], "name": str(m["values"].get("name") or m["id"]), "control": m["control"]} for m in settings.machines()["machines"]]})
                 if u.path == "/api/notify":
                     self._admin()
                     if notifier is None:
@@ -158,9 +177,11 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                         return self._send(400, b'{"error": "machine required"}', "application/json")
                     return self._json(store.alarms(mid, t0, t1, int(q.get("limit", 50))))
                 if u.path == "/api/programs":
-                    return self._json(cached(("programs", t0, t1, mid), lambda: store.program_stats(t0, t1, mid), t1 - t0))
+                    rows = cached(("programs", t0, t1, mid), lambda: store.program_stats(t0, t1, mid), t1 - t0)
+                    only = groups.machines(q.get("group", "")) if groups and not mid else None
+                    return self._json(rows if only is None else [r for r in rows if r["machine_id"] in only])
                 if u.path == "/api/cycles.csv":
-                    rows = store.cycles(t0, t1, mid, q.get("program"), 100000)
+                    rows = self._of_group(q, lambda m: store.cycles(t0, t1, m, q.get("program"), 100000), "start_ts")
                     buf = io.StringIO()
                     w = csv.writer(buf, delimiter=";")
                     cols = ["machine_id", "program", "start", "end", "cycle_time_s", "run_s", "pause_s",
@@ -207,6 +228,11 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                 return self._json(settings.delete(str(body.get("id", ""))))
             if path == "/api/settings/test":
                 return self._json(settings.test(body, defaults))
+            if path == "/api/settings/groups":
+                if groups is None:
+                    raise PermissionError("machine groups are not available")
+                groups.save(body)
+                return self._json(groups.page())
             if path in ("/api/settings/notify", "/api/settings/notify-test"):
                 if notifier is None:
                     raise PermissionError("notifications are not available")
@@ -280,7 +306,10 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
             try:
                 if u.path == "/api/transfer/send":
                     return self._transfer_send(q)
-                n = min(int(self.headers.get("Content-Length") or 0), 20000)
+                n = max(0, int(self.headers.get("Content-Length") or 0))
+                if n > (200_000 if u.path == "/api/settings/groups" else 20_000):      # groups: every group with all its machines
+                    self.rfile.read(min(n, 1_000_000))         # so the browser gets to see the answer
+                    raise ValueError("this is too much to save at once")
                 body = json.loads(self.rfile.read(n) or b"{}")
                 if u.path.startswith(("/api/admin/", "/api/settings/")):
                     return self._settings_post(u.path, body)
@@ -317,10 +346,10 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
 
 
 def serve(store: Store, host: str, port: int, plc_jobs=None, transfers=None, source_url=None,
-          settings=None, defaults=None, notifier=None) -> ThreadingHTTPServer:
+          settings=None, defaults=None, notifier=None, groups=None) -> ThreadingHTTPServer:
     from . import __version__, LICENSE, SOURCE_URL
     about = {"version": __version__, "license": LICENSE, "source_url": source_url or SOURCE_URL}
     srv = ThreadingHTTPServer((host, port), make_handler(store, plc_jobs, transfers, about, settings, defaults,
-                                                            notifier))
+                                                            notifier, groups))
     srv.daemon_threads = True
     return srv

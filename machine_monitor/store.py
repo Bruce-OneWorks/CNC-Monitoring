@@ -915,18 +915,21 @@ class Store:
 
     WEEK_MIN_HISTORY = 2        # earlier weeks needed before a week can count as a record
 
-    def week_record(self, now: Optional[float] = None) -> dict:
+    def week_record(self, now: Optional[float] = None, not_counted=(), groups: Optional[dict] = None) -> dict:
         """Running hours of the current ISO week (Mon-Sun, local time) against the best earlier week -
-        for the whole shop and per machine. Cached 60 s (the page asks every 3 s)."""
+        for the whole shop, per machine and per group. Cached 60 s (the page asks every 3 s).
+        not_counted: machines left out of the whole shop. groups: {group id: machine ids} -> out["groups"]."""
         now = time.time() if now is None else now
+        groups = groups or {}
+        sig = (int(now // 60), frozenset(not_counted), tuple((g, frozenset(v)) for g, v in groups.items()))
         hit = getattr(self, "_week_cache", None)
-        if hit and hit[0] == int(now // 60):
+        if hit and hit[0] == sig:
             return hit[1]
         first = self.first_ts()
         cur = self.week_start(now)
         iso = datetime.date.fromtimestamp(now).isocalendar()
         out: dict = {"year": iso[0], "week": iso[1], "hours": 0.0, "best": None, "record": False,
-                     "weeks_before": 0, "machines": {}}
+                     "weeks_before": 0, "machines": {}, "groups": {}}
         if first is None:
             return out
         weeks: dict = {}                                   # (year, week) -> {machine: running s}
@@ -940,12 +943,20 @@ class Store:
         key = (iso[0], iso[1])
         this = weeks.pop(key, {})
         before = {k: v for k, v in weeks.items() if k < key}
-        out["hours"] = round(sum(this.values()) / 3600, 1)
-        out["weeks_before"] = len(before)
-        if before:
-            (by, bw), bv = max(before.items(), key=lambda kv: sum(kv[1].values()))
-            out["best"] = {"year": by, "week": bw, "hours": round(sum(bv.values()) / 3600, 1)}
-            out["record"] = len(before) >= self.WEEK_MIN_HISTORY and out["hours"] > out["best"]["hours"]
+
+        def together(counts) -> dict:
+            """The machines for which counts(id) is true, added up. A week in which none of them ran is no week."""
+            hours = round(sum(s for m, s in this.items() if counts(m)) / 3600, 1)
+            sums = {k: sum(s for m, s in v.items() if counts(m)) for k, v in before.items()}
+            sums = {k: s for k, s in sums.items() if s}
+            r = {"hours": hours, "best": None, "record": False, "weeks_before": len(sums)}
+            if sums:
+                (by, bw), bs = max(sums.items(), key=lambda kv: kv[1])
+                r["best"] = {"year": by, "week": bw, "hours": round(bs / 3600, 1)}
+                r["record"] = len(sums) >= self.WEEK_MIN_HISTORY and hours > r["best"]["hours"]
+            return r
+        out.update(together(lambda m: m not in sig[1]))
+        out["groups"] = {g: together(members.__contains__) for g, members in sig[2]}
         # every machine with running hours this week or in an earlier week (the machine view shows its best
         # week even when it hasn't run yet this week)
         for m in set(this) | {m for v in before.values() for m in v}:
@@ -957,7 +968,7 @@ class Store:
                 r["best"] = {"year": by, "week": bw, "hours": round(bv / 3600, 1)}
                 r["record"] = len(mine) >= self.WEEK_MIN_HISTORY and r["hours"] > r["best"]["hours"] and r["hours"] >= 1
             out["machines"][m] = r
-        self._week_cache = (int(now // 60), out)
+        self._week_cache = (sig, out)
         return out
 
     def program_stats(self, t0: float, t1: float, mid: Optional[str] = None) -> list:

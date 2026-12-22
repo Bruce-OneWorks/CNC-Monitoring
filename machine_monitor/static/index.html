@@ -139,6 +139,12 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub { color: var(--text2); font-size: 12px; min-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+/* machine groups: tabs above the numbers */
+#groupTabs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+#groupTabs[hidden] { display: none; }
+#groupTabs button { font: inherit; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+#groupTabs button:hover { background: var(--grid); }
+#groupTabs button[aria-current] { background: var(--text); color: var(--surface); border-color: var(--text); }
 /* shop-wide summary above the cards (all-machines view) */
 .shop { display: flex; align-items: center; gap: 36px; flex-wrap: wrap; padding: 14px 20px; }
 .shop[hidden] { display: none; }
@@ -241,7 +247,7 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 #about { text-align: center; color: var(--muted); font-size: 12px; padding: 4px 0 22px; }
 #about a { color: inherit; }
 #allBack { padding: 5px 12px; }
-#xDlg { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); max-width: 460px; padding: 18px 20px; }
+#xDlg { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); max-width: 460px; padding: 18px 20px; overflow-wrap: anywhere; }
 #xDlg::backdrop { background: rgba(0,0,0,.35); }
 #xDlg label[hidden] { display: none; }
 #xDlg label { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 13px; }
@@ -249,9 +255,21 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 .xdlgb { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 /* settings */
 #setDlg { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text);
-  width: min(860px, 96vw); max-height: 92vh; padding: 18px 22px; box-sizing: border-box; overflow: hidden; }
+  width: min(1060px, 96vw); height: min(780px, 92vh); max-height: 92vh; padding: 18px 22px; box-sizing: border-box; overflow: hidden; }
 #setDlg[open] { display: flex; flex-direction: column; }
-#setBody { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding-right: 4px; }
+/* categories on the left, the chosen page on the right */
+.setmain { display: flex; gap: 22px; min-height: 0; flex: 1 1 auto; }
+#setNav { flex: 0 0 180px; display: flex; flex-direction: column; gap: 2px; padding-right: 14px; border-right: 1px solid var(--border); }
+#setNav[hidden] { display: none; }
+#setNav button { font: inherit; text-align: left; border: 0; background: none; color: var(--text); padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+#setNav button:hover { background: var(--grid); }
+#setNav button[aria-current] { background: var(--text); color: var(--surface); }
+#setNav .out { margin-top: auto; color: var(--text2); }
+#setNav .chg::after, #setDlg .chgd::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--paused); margin-left: 7px; vertical-align: middle; }
+#setDlg .chgd { font-size: 12px; color: var(--text2); white-space: nowrap; } #setDlg .chgd::before { margin: 0 5px 0 8px; }
+.setright { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
+#setPage { overflow-y: auto; min-width: 0; min-height: 0; flex: 1 1 auto; padding-right: 4px; }
+#setPage > h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
 #setDlg::backdrop { background: rgba(0,0,0,.35); }
 .sethd { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
 .sethd h2 { margin: 0; }
@@ -265,8 +283,12 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 .sgrid .chk { padding-top: 6px; display: flex; gap: 8px; align-items: center; }
 .ssec { font-size: 12px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 18px 0 6px; }
 .swait { display: grid; grid-template-columns: 120px minmax(0, 1fr) 120px 200px 30px; gap: 6px; align-items: center; margin-bottom: 6px; }
-.sbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
-.sbar .spacer { flex: 1; }
+/* one bar for the whole window, always in view: what belongs to this page on the left, Cancel and Save on the right */
+#setBar { flex: none; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid var(--border); padding-top: 12px; }
+#setBar[hidden] { display: none; }
+#setBar .smsg { flex: 1 0 100%; margin: 0; text-align: right; } #setBar .smsg:empty { display: none; }
+#setActs { display: flex; flex-wrap: wrap; gap: 8px; }
+.setend { display: flex; gap: 8px; margin-left: auto; }
 .btn.danger { background: var(--surface); color: var(--alarm); border-color: color-mix(in srgb, var(--alarm) 45%, var(--border)); }
 .smsg { margin-top: 10px; font-size: 13px; }
 .smsg.err { color: var(--alarm); }
@@ -281,8 +303,27 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 #setDlg th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 #setDlg td { padding: 7px 8px; border-bottom: 1px solid var(--grid); }
 #setDlg td.r { text-align: right; }
+/* machine groups in settings */
+.gpick tbody tr { cursor: pointer; } .gpick tbody tr:hover { background: var(--grid); } .gpick tr[hidden] { display: none; }
+#setDlg .gpick th:first-child { width: 24px; } .gfind { display: flex; gap: 12px; align-items: center; margin: 0 0 8px; }
+.gbox { border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--bg); } .gbox > .hint { margin: 0 0 10px; }
+.gbox .sgrid { margin: 0 0 12px; } .gscroll { max-height: 300px; overflow-y: auto; }
+#setDlg tr.gon > td { border-bottom: 0; }
+.gfind input { flex: 1 1 auto; min-width: 0; font: inherit; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+.gfind .hint { margin: 0 0 0 auto; white-space: nowrap; }
+#setDlg .gtab { table-layout: fixed; } #setDlg .gtab td { white-space: normal; overflow-wrap: anywhere; }
+.gtab > thead th:first-child { width: 32%; } .gtab > thead th:last-child { width: 206px; } .gtab td.r { white-space: nowrap; } .gtab td.r [data-do=edit] { min-width: 62px; }
 .slogin { display: grid; gap: 10px; max-width: 340px; margin: 10px 0; }
-@media (max-width: 700px) { .sgrid { grid-template-columns: 1fr; } .swait { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 700px) {
+  .gpick .also { display: none; } #setDlg .gtab .chgd { display: block; } #setDlg .gtab .chgd::before { margin-left: 0; }
+  .gtab > thead th:last-child { width: 76px; } #setDlg .gtab td.r .btn { display: block; width: 100%; margin: 3px 0; padding-left: 4px; padding-right: 4px; } .gbox { padding: 10px 8px; }
+  .sgrid { grid-template-columns: 1fr; } .swait { grid-template-columns: 1fr 1fr; }
+  #setDlg { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; padding: 14px; border-radius: 0; }
+  .setmain { flex-direction: column; gap: 12px; }
+  #setNav { flex: none; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); padding: 0 0 8px; }
+  #setNav button { white-space: nowrap; padding: 6px 9px; }
+  #setNav .out { margin: 0 0 0 auto; }
+}
 .card .tlife { margin-top: 8px; font-size: 12px; color: var(--text2); padding: 3px 8px; border-radius: 6px;
   background: var(--surface2, rgba(127,127,127,.08)); display: inline-block; }
 .card .tlife .eta { white-space: nowrap; }
@@ -462,6 +503,7 @@ tr.sel { background: var(--grid); }
 </header>
 
 <main>
+  <nav id="groupTabs" aria-label="Machine groups" hidden></nav>
   <section class="panel shop" id="shop" hidden></section>
   <div id="topRow">
   <section class="cards" id="cards"></section>
@@ -505,16 +547,19 @@ tr.sel { background: var(--grid); }
     <div id="xHist" hidden></div>
   </section>
   </div>
-  <dialog id="xDlg"><form method="dialog">
+  <dialog id="xDlg" aria-labelledby="xDlgTitle"><form method="dialog">
     <h2 id="xDlgTitle">Replace program?</h2>
     <div id="xDlgBody"></div>
     <label id="xPinRow" hidden>PIN <input type="password" id="xPin" inputmode="numeric" autocomplete="off"></label>
     <div class="xdlgb"><button value="cancel" class="btn sec">Cancel</button><button value="ok" class="btn" id="xDlgOk">Replace</button></div>
   </form></dialog>
 
-  <dialog id="setDlg" aria-labelledby="setTitle">
-    <div class="sethd"><h2 id="setTitle">Settings</h2><button type="button" class="xib" id="setClose" aria-label="Close">✕</button></div>
-    <div id="setBody"></div>
+  <dialog id="setDlg" aria-labelledby="setHead">
+    <div class="sethd"><h2 id="setHead">Settings</h2><button type="button" class="xib" id="setClose" aria-label="Close">✕</button></div>
+    <div class="setmain"><nav id="setNav" aria-label="Settings" hidden></nav>
+      <div class="setright"><div id="setPage"><h3 id="setTitle"></h3><div id="setBody"></div></div>
+        <div id="setBar" hidden><div class="smsg" id="setMsg" role="status"></div><div id="setActs"></div>
+          <div class="setend"><button type="button" class="btn sec" id="setCancel">Cancel</button><button type="button" class="btn" id="setSave" disabled>Save</button></div></div></div></div>
   </dialog>
 
   <section class="panel" id="toolsPanel" hidden>
@@ -714,10 +759,38 @@ function window_() {
   const m = new Date(); m.setHours(0, 0, 0, 0);
   const s = m.getTime() / 1000; return [s, now, s + 86400];
 }
+// machine groups (Settings): a tab shows only the machines of that group. ?group=g1 in the address opens it.
+let curGroup = new URLSearchParams(location.search).get("group") || "";
+const groupNow = () => ((overview || {}).groups || []).find((g) => g.id === curGroup);
+const shown = () => { const mf = $("#machineFilter").value, g = groupNow();
+  return overview.machines.filter((m) => (mf ? m.id === mf : !g || g.machines.includes(m.id))); };
+// in the numbers of all machines together; in its own group every machine counts
+const counts = (m) => !!groupNow() || !(overview.not_counted || []).includes(m.id);
+function setGroup(id) {
+  curGroup = id;
+  const url = new URL(location.href); if (id) url.searchParams.set("group", id); else url.searchParams.delete("group");
+  history.replaceState(null, "", url);
+}
+function renderGroupTabs() {
+  const gs = overview.groups || [], el = $("#groupTabs");
+  if (curGroup && !groupNow()) setGroup("");                    // removed in Settings
+  el.hidden = !gs.length || !!$("#machineFilter").value;
+  const sig = JSON.stringify([curGroup, gs.map((g) => [g.id, g.name])]);
+  if (el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  el.innerHTML = [{ id: "", name: "All machines" }, ...gs].map((g) =>
+    `<button type="button" data-g="${esc(g.id)}" ${g.id === curGroup ? 'aria-current="true"' : ""}>${esc(g.name)}</button>`).join("");
+  const name = (groupNow() || { name: "All machines" }).name;
+  $("#allBack").textContent = "← " + name; $("#machineFilter").options[0].textContent = name;
+}
+$("#groupTabs").onclick = (e) => {
+  const b = e.target.closest("[data-g]"); if (!b || b.dataset.g === curGroup) return;
+  setGroup(b.dataset.g); renderCards(); renderTimeline(); $("#machineFilter").onchange();
+};
 const qs = (extra = {}) => {
   const [a, b] = window_();
   const p = new URLSearchParams({ from: a, to: b, ...extra });
-  const mf = $("#machineFilter").value; if (mf) p.set("machine", mf);
+  const mf = $("#machineFilter").value; if (mf) p.set("machine", mf); else if (curGroup) p.set("group", curGroup);
   return p.toString();
 };
 const api = (path, extra) => fetch(`/api/${path}?${qs(extra)}`).then((r) => r.json());
@@ -751,8 +824,12 @@ function fmtSince(t) {
 // shop-wide numbers for the selected period (all-machines view only)
 function renderShop(ms, mf) {
   const el = $("#shop");
-  el.hidden = !!mf || ms.length < 2;
+  const g = groupNow(), out = ms.filter((m) => !counts(m)).length;
+  el.hidden = !!mf || ms.length < 2 || out === ms.length;
   if (el.hidden) return;
+  ms = ms.filter(counts);
+  const who = g ? `The machines in ${esc(g.name)}` : out ? "All machines that count" : "All machines";
+  const week = g ? overview.week && { ...overview.week, ...(overview.week.groups || {})[g.id] } : overview.week;
   let run = 0, all = 0, off = 0, parts = 0, aborted = 0, now = 0;
   ms.forEach((m) => {
     const u = m.utilization || {};
@@ -767,14 +844,14 @@ function renderShop(ms, mf) {
   // the % / h switch decides which of the two is the big green figure
   const pctTile = (main) => `<div class="sk${main ? " main" : ""}" title="Running time as a share of the time the machines were switched on (offline left out). Of all elapsed time: ${pAll}%">
       <div class="v">${pOn}%</div><div class="l">Running · of powered-on time</div></div>`;
-  const hTile = (main) => `<div class="sk${main ? " main" : ""}" title="Sum of the running time of all machines"><div class="v">${(run / 3600).toFixed(1)} <small>h</small></div><div class="l">Running hours</div></div>`;
+  const hTile = (main) => `<div class="sk${main ? " main" : ""}" title="Sum of the running time. ${who}."><div class="v">${(run / 3600).toFixed(1)} <small>h</small></div><div class="l">Running hours</div></div>`;
   el.innerHTML = `
-    <div class="ttl">All machines<small>${esc(lbl)}</small></div>
+    <div class="ttl">${esc(g ? g.name : "All machines")}<small>${esc(lbl)}${out ? ` · ${out} not counted` : ""}</small></div>
     ${runHours ? hTile(true) + pctTile(false) : pctTile(true) + hTile(false)}
     <div class="sk"><div class="v">${parts}</div><div class="l">Parts${aborted ? ` · ${aborted} aborted` : ""}</div></div>
     <div class="sk" title="Machines running at this moment"><div class="v">${now} <small>/ ${ms.length}</small></div><div class="l">Running now</div></div>
-    ${pastWeek() ? pastWeekTile(overview.week, run / 3600, pastWeek()) : weekTile(overview.week)}`;
-  if (!pastWeek()) celebrateWeek(overview.week);
+    ${pastWeek() ? pastWeekTile(week, run / 3600, pastWeek(), who) : weekTile(week, who)}`;
+  if (!pastWeek() && !g) celebrateWeek(week);
 }
 // a whole earlier week chosen in the period picker: [year, week], else null (then the tile shows this week)
 function pastWeek() {
@@ -784,12 +861,12 @@ function pastWeek() {
 }
 // that week's running hours against the record: the best week before the current one (overview.week.best),
 // unless the current week has beaten it already
-function pastWeekTile(w, hours, [y, wk]) {
+function pastWeekTile(w, hours, [y, wk], who) {
   if (!w) return "";
   const h = (x) => x.toFixed(x >= 100 ? 0 : 1), b = w.best;
   const isBest = b && b.year === y && b.week === wk;
   const yr = (yy) => (yy !== w.year ? " " + yy : "");
-  if (isBest && !w.record) return `<div class="sk wk rec" title="All machines together ran more in week ${wk} than in any other week so far">
+  if (isBest && !w.record) return `<div class="sk wk rec" title="${who} together ran more in week ${wk} than in any other week so far">
     <div class="v"><span class="trophy">🏆</span> ${h(hours)} <small>h</small></div>
     <div class="l"><b>Week ${wk}: record week</b></div>
     <div class="bar"><i style="width:100%"></i></div></div>`;
@@ -800,22 +877,22 @@ function pastWeekTile(w, hours, [y, wk]) {
   if (!top || w.weeks_before < 2) return `<div class="sk wk"><div class="v">${h(hours)} <small>h</small></div>
     <div class="l">Week ${wk} running hours</div></div>`;
   const pct = top.hours > 0 ? Math.min(100, 100 * hours / top.hours) : 0;
-  return `<div class="sk wk" title="Running hours of all machines together in week ${wk}${yr(y)}. Record: week ${top.week}${yr(top.year)} with ${h(top.hours)} h">
+  return `<div class="sk wk" title="Running hours in week ${wk}${yr(y)}. ${who} together. Record: week ${top.week}${yr(top.year)} with ${h(top.hours)} h">
     <div class="v">${h(hours)} <small>h</small></div>
     <div class="l">Week ${wk} · record ${h(top.hours)} h (week ${top.week}${yr(top.year)})</div>
     <div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div></div>`;
 }
 // this ISO week (Mon-Sun) against the best earlier week - shown unless an earlier week is picked
-function weekTile(w) {
+function weekTile(w, who) {
   if (!w) return "";
   const h = (x) => x.toFixed(x >= 100 ? 0 : 1);
   const b = w.best, enough = w.weeks_before >= 2;
-  if (w.record) return `<div class="sk wk rec" title="All machines together ran more this week than in any earlier week (${w.weeks_before} weeks on record)">
+  if (w.record) return `<div class="sk wk rec" title="${who} together ran more this week than in any earlier week (${w.weeks_before} weeks on record)">
     <div class="v"><span class="trophy">🏆</span> ${h(w.hours)} <small>h</small></div>
     <div class="l"><b>Week ${w.week}: new record!</b> Was ${h(b.hours)} h (week ${b.week}${b.year !== w.year ? " " + b.year : ""})</div>
     <div class="bar"><i style="width:100%"></i></div></div>`;
   const pct = b && b.hours > 0 ? Math.min(100, 100 * w.hours / b.hours) : 0;
-  return `<div class="sk wk" title="Running hours of all machines together, this week from Monday 00:00${b ? `. Record: week ${b.week}${b.year !== w.year ? " " + b.year : ""} with ${h(b.hours)} h` : ""}">
+  return `<div class="sk wk" title="Running hours this week, from Monday 00:00. ${who} together${b ? `. Record: week ${b.week}${b.year !== w.year ? " " + b.year : ""} with ${h(b.hours)} h` : ""}">
     <div class="v">${h(w.hours)} <small>h</small></div>
     <div class="l">Week ${w.week}${b && enough ? ` · record ${h(b.hours)} h · ${h(Math.max(0, b.hours - w.hours))} h to go` : " running hours"}</div>
     ${b && enough ? `<div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>` : ""}</div>`;
@@ -890,7 +967,8 @@ function renderCards() {
   const now = nowS();
   const [a, b] = window_();
   const mf = $("#machineFilter").value;
-  const ms = overview.machines.filter((m) => !mf || m.id === mf);
+  renderGroupTabs();
+  const ms = shown();
   renderShop(ms, mf);
   $("#cards").innerHTML = ms.map((m) => {
     const L = m.live || {};
@@ -911,8 +989,8 @@ function renderCards() {
       : st === "OFFLINE"
         ? (m.stale && !L.error ? "No data from the monitor" : `Switched off or not reachable since ${fmtSince(L.state_since)}`)
         : `${S.label}${L.extra?.waiting_for && st === "WAITING" ? `: ${esc(L.extra.waiting_for)}` : ""} for ${fmtDur(now - (L.state_since || now))}`;
-    return `<div class="card" data-mid="${esc(m.id)}" title="${mf ? "Click again to show all machines" : "Show details for " + esc(m.name)}" style="--c:${S.c}">
-      <div class="top"><div><div class="name">${esc(m.name)}${weekTrophy(m)}</div><div class="ctrl">${esc(m.control)}</div></div>
+    return `<div class="card" data-mid="${esc(m.id)}" title="${mf ? "Click again to go back" : "Show details for " + esc(m.name)}" style="--c:${S.c}">
+      <div class="top"><div><div class="name">${esc(m.name)}${weekTrophy(m)}</div><div class="ctrl">${mf || counts(m) ? "" : `<span title="Not in the numbers of all machines (Settings → Machine groups)">Not counted</span> · `}${esc(m.control)}</div></div>
         <span class="chip" style="--c:${S.c}"><span class="dot"></span>${S.icon} ${S.label}</span></div>
       <div class="prog${String(L.program || "").length > 16 ? " long" : ""}" title="${esc(L.program)}">${esc(L.program || "—")}</div>
       ${sub || !mf ? `<div class="sub"${L.error ? ` title="${esc(L.error)}"` : ""}>${sub}</div>` : ""}
@@ -926,7 +1004,7 @@ function renderCards() {
       <div class="mini">${mini}</div>
       ${L.error && !unreachable ? `<div class="err" title="${esc(L.error)}">⚠ ${esc(problemText(L.error))}</div>` : ""}
     </div>`;
-  }).join("");
+  }).join("") || (groupNow() ? `<p class="hint">No machines in this group. Choose them in ⚙ Settings → Machine groups.</p>` : "");
   const single = !!(mf && ms.length);
   $("#allBack").hidden = !mf;
   $("#cards").classList.toggle("single", single);
@@ -947,7 +1025,7 @@ function balanceCards() {
   if (maxCols < 2) { el.style.gridTemplateColumns = ""; return; }
   const rows = Math.ceil(n / maxCols), cols = Math.ceil(n / rows), gap = rows * cols - n;
   el.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-  if (gap > 0 && overview) { el.insertAdjacentHTML("beforeend", shopTile(overview.machines, gap)); fitShopTile(el.querySelector(".shoptile .in")); }
+  if (gap > 0 && overview) { el.insertAdjacentHTML("beforeend", shopTile(shown(), gap)); fitShopTile(el.querySelector(".shoptile .in")); }
 }
 // the tile takes the height of the cards in its row: drop rows from the end that don't fit, say how many
 function fitShopTile(box) {
@@ -1307,13 +1385,15 @@ $("#xFetch").onclick = async () => {
 };
 
 // ---- send
-function xDialog(title, html, okLabel, needPin) {
+// The page's own question box, also used by Settings: true = the right-hand button, false = Cancel or Esc.
+async function xDialog(title, html, okLabel, needPin, danger) {
+  const d = $("#xDlg");
+  while (d.open) await new Promise((r) => d.addEventListener("close", r, { once: true }));      // one question at a time
   $("#xDlgTitle").textContent = title;
   $("#xDlgBody").innerHTML = html;
-  $("#xDlgOk").textContent = okLabel;
+  $("#xDlgOk").textContent = okLabel; $("#xDlgOk").classList.toggle("danger", !!danger);
   $("#xPinRow").hidden = !needPin;
   $("#xPin").value = "";
-  const d = $("#xDlg");
   return new Promise((res) => {
     d.onclose = () => res(d.returnValue === "ok");
     d.returnValue = ""; d.showModal();
@@ -1477,21 +1557,21 @@ function renderDaily() {
   const W = host.clientWidth || 900;
   const [a, , e] = window_();
   const mf = $("#machineFilter").value;
-  let ms = overview.machines.filter((m) => !mf || m.id === mf);
+  let ms = shown();
   const days = [];
   for (let d = new Date(a * 1000); d.getTime() / 1000 < e; d.setDate(d.getDate() + 1)) days.push(new Date(d));
   const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   // all-machines view: a combined row on top (sum of all machines per day)
   let dailyData = window.dailyData;
-  if (!mf && ms.length > 1) {
+  if (!mf && ms.length > 1 && ms.some(counts)) {
     const agg = {};
-    ms.forEach((m) => Object.entries(dailyData[m.id] || {}).forEach(([k, r]) => {
+    ms.filter(counts).forEach((m) => Object.entries(dailyData[m.id] || {}).forEach(([k, r]) => {
       const t = agg[k] || (agg[k] = { states: {}, parts: 0, aborted: 0 });
       Object.entries(r.states).forEach(([st, v]) => { t.states[st] = (t.states[st] || 0) + v; });
       t.parts += r.parts || 0; t.aborted += r.aborted || 0;
     }));
     dailyData = { ...dailyData, __all: agg };
-    ms = [{ id: "__all", name: "All machines", all: true }, ...ms];
+    ms = [{ id: "__all", name: (groupNow() || { name: "All machines" }).name, all: true }, ...ms];
   }
   const one = !!mf && ms.length === 1;                // single machine: taller bars, patterns easier to see
   const narrow = W < 560;
@@ -1520,7 +1600,7 @@ function renderDaily() {
   });
   ms.forEach((m, i) => {
     const ny = i * ROW + 6 + (narrow ? 8 : 15), y = i * ROW + 6 + NM;
-    svg += m.all ? `<text class="name all" x="0" y="${ny}">All machines</text>`
+    svg += m.all ? `<text class="name all" x="0" y="${ny}">${esc(!narrow && m.name.length > 22 ? m.name.slice(0, 21) + "…" : m.name)}</text>`
       + `<line x1="0" x2="${W}" y1="${y + BAR + 5.5}" y2="${y + BAR + 5.5}" stroke="var(--border)"/>`
       : `<text class="name" data-mid="${esc(m.id)}" x="0" y="${ny}">${esc(!narrow && m.name.length > 22 ? m.name.slice(0, 21) + "…" : m.name)}</text>`;
     const md = dailyData[m.id] || {};
@@ -1569,7 +1649,7 @@ function renderTimeline() {
   const [a, b, axisEnd] = window_();
   const t0 = a, t1 = Math.max(axisEnd, b);
   const mf = $("#machineFilter").value;
-  const ms = overview.machines.filter((m) => !mf || m.id === mf);
+  const ms = shown();
   const one = !!mf && ms.length === 1;                // single machine: taller bars, patterns easier to see
   const narrow = W < 560;                             // phone: machine names above the bars, full width for the bars
   const LBL = narrow ? 0 : 170, NM = narrow ? 18 : 0, PAD = 8, BAR = one ? 64 : 22, CBAR = one ? 18 : 8;
@@ -1754,7 +1834,7 @@ async function runSearch() {
   history.replaceState(null, "", url);
   if (!text) { $("#searchPanel").hidden = true; trendAll = false; return; }
   const p = new URLSearchParams({ q: text });
-  const mf = $("#machineFilter").value; if (mf) p.set("machine", mf);
+  const mf = $("#machineFilter").value; if (mf) p.set("machine", mf); else if (curGroup) p.set("group", curGroup);
   searchRows = await fetch(`/api/search?${p}`).then((r) => r.json());
   $("#searchPanel").hidden = false;
   $("#searchTitle").textContent = `Search “${text}” · ${searchRows.length} program${searchRows.length === 1 ? "" : "s"} found`;
@@ -1810,7 +1890,7 @@ document.addEventListener("click", (e) => {
   selectMachine($("#machineFilter").value === el.dataset.mid ? "" : el.dataset.mid);
 });
 $("#allBack").onclick = () => selectMachine("");
-$("#home").onclick = (e) => { e.preventDefault(); selectMachine(""); };
+$("#home").onclick = (e) => { e.preventDefault(); setGroup(""); selectMachine(""); };
 // version, license and a link to the source
 fetch("api/about").then((r) => r.json()).then((a) => {
   $("#about").innerHTML = `Machine Monitoring ${esc(a.version)} · free software under ${esc(a.license)} · ` +
@@ -2190,7 +2270,7 @@ async function refreshLive() {
   lastCycleSig = sig;
   const sel = $("#machineFilter"), cur = sel.value;
   if (sel.options.length - 1 !== overview.machines.length) {
-    sel.innerHTML = `<option value="">All machines</option>` + overview.machines.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
+    sel.innerHTML = `<option value="">${esc((groupNow() || { name: "All machines" }).name)}</option>` + overview.machines.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
     sel.value = cur;
   }
   renderCards();
@@ -2205,10 +2285,12 @@ let fetching = false;
 async function refreshData() {
   if (fetching) return;
   fetching = true;
+  const what = () => [$("#machineFilter").value, curGroup, range, perKey(per)].join("|"), asked = what();
   try {
     const t = nowS();
     const long = isLong();
     const [segs, cycles, progs] = await Promise.all([long ? api("daily") : api("timeline"), api("cycles", { limit: long ? 300 : 5000 }), api("programs")]);
+    if (what() !== asked) return;                 // something else was chosen meanwhile: this answer is not for that
     if (long) { dailyData = segs; tlData = { segs: [], cycles, fetched: t }; }
     else tlData = { segs, cycles, fetched: t };
     lastData = Date.now();
@@ -2218,7 +2300,7 @@ async function refreshData() {
     renderDetail(progs);
     renderCycles(cycles.slice(0, 300));
     loadTrend();
-  } finally { fetching = false; }
+  } finally { fetching = false; if (what() !== asked) refreshData(); }
 }
 let lastData = 0;
 async function refreshAll(auto) {
@@ -2305,7 +2387,7 @@ refreshAll().then(() => {
 });
 
 // ----------------------------------------------------------------- settings (machines, wait rules)
-const SET = { token: sessionStorage.getItem("mmAdmin") || "", data: null, edit: null };
+const SET = { token: sessionStorage.getItem("mmAdmin") || "", data: null, cat: "machines", page: {}, kept: new Map(), saving: false };
 async function sapi(path, body) {
   const r = await fetch(path, body === undefined ? { headers: { "X-Admin-Token": SET.token } }
     : { method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Token": SET.token }, body: JSON.stringify(body) });
@@ -2316,21 +2398,113 @@ async function sapi(path, body) {
 }
 const setBody = $("#setBody");
 function setMsg(text, kind) {
-  let el = setBody.querySelector(".smsg");
-  if (!el) { el = document.createElement("div"); el.className = "smsg"; setBody.appendChild(el); }
+  let el = $("#setMsg");
+  if ($("#setBar").hidden) { el = setBody.querySelector(".smsg"); if (!el) { el = document.createElement("div"); el.setAttribute("role", "status"); setBody.appendChild(el); } }
   el.className = "smsg " + (kind || ""); el.textContent = text || "";
 }
-async function openSettings() {
+// The categories on the left. A new one is a line here plus a function that fills the page (start it with setPage).
+const SETCATS = [
+  { key: "machines", label: "Machines", show: () => loadMachines() },
+  { key: "groups", label: "Machine groups", show: () => showGroups() },
+  { key: "notify", label: "E-mail notifications", show: () => showNotify() },
+];
+function renderNav() {
+  const nav = $("#setNav"); nav.hidden = !SET.token;
+  nav.innerHTML = SETCATS.map((c) => `<button type="button" data-cat="${c.key}" ${c.key === SET.cat ? 'aria-current="page"' : ""}>${esc(c.label)}</button>`).join("") +
+    `<button type="button" class="out" id="sLogout">Log out</button>`;
+  nav.querySelectorAll("[data-cat]").forEach((b) => b.onclick = () => goSettings(b.dataset.cat));
+  $("#sLogout").onclick = async () => { if (!await closeOk("Log out")) return;
+    try { await sapi("api/admin/logout", {}); } catch (e) {} SET.token = ""; sessionStorage.removeItem("mmAdmin"); $("#setDlg").close(); };
+  $("#setBar").hidden = !SET.token; mark();
+}
+// One Save for the whole window. A page with changes is put aside as it is (SET.kept) when you go to another page, and
+// comes back like that. A page that can be saved gives, once it is filled, canSave({ path, read, after }):
+//   read()   what to send to `path`        after(answer)   on screen, after saving; returns the message to show
+//   refused(error)   optional, on screen: the monitor didn't accept it
+// Starts a page. Returns a check whether that page is still the one on screen: an answer from the monitor can
+// arrive after somebody has moved on, and must not end up on another page.
+function setPage(key, title) {
+  putAside(key); SET.kept.delete(key);
+  const p = SET.page = { key, title, cat: SET.cat, dirty: false };
+  $("#setTitle").textContent = title; $("#setPage").scrollTop = 0; setBody.replaceChildren(); $("#setActs").replaceChildren(); setMsg(""); mark();
+  return () => SET.page === p;
+}
+function canSave(how) { Object.assign(SET.page, how); }
+function putAside(next) {
+  const p = SET.page; if (!p.dirty || p.key === next) return;
+  Object.assign(p, { body: p.read(), scroll: $("#setPage").scrollTop, nodes: [...setBody.childNodes], acts: [...$("#setActs").childNodes] });
+  SET.kept.set(p.key, p); SET.page = {};
+}
+function bringBack(key) {
+  if (SET.page.key === key && SET.page.dirty) return true;
+  const p = SET.kept.get(key); if (!p) return false;
+  putAside(key); SET.kept.delete(key); SET.page = p; SET.cat = p.cat; renderNav();
+  $("#setTitle").textContent = p.title; setBody.replaceChildren(...p.nodes); $("#setActs").replaceChildren(...p.acts); setMsg("");
+  p.acts.forEach((b) => b.disabled = false);      // an answer that came while away was dropped
+  $("#setPage").scrollTop = p.scroll; mark();
+  return true;
+}
+const changedPages = () => [...SET.kept.values(), ...(SET.page.dirty ? [SET.page] : [])];
+function changed() { if (!SET.page.read) return; SET.page.dirty = true; setMsg(""); mark(); }
+function mark() {
+  const ch = changedPages();
+  $("#setNav").querySelectorAll("[data-cat]").forEach((b) => { const on = ch.some((p) => p.cat === b.dataset.cat);
+    b.classList.toggle("chg", on); b.title = on ? "Not saved yet" : ""; });
+  $("#setSave").disabled = !ch.length || SET.saving;
+}
+const pageName = (p) => p.name ? p.name(p.dirty && p === SET.page ? p.read() : p.body) : p.title;
+// before closing or logging out
+async function closeOk(what) {
+  if (SET.saving) return false;
+  const ch = changedPages();
+  if (ch.length && !await xDialog(`${what} without saving?`, `Not saved yet: <b>${esc(ch.map(pageName).join(", "))}</b>.`, `${what} without saving`, false, true)) return false;
+  SET.kept.clear(); SET.page.dirty = false; mark(); return true;
+}
+// removing something: until the monitor has answered nothing else can be clicked (like during Save), because another
+// page, Undo or Save would then work with what is about to disappear
+async function busy(text, work) {
+  const main = $(".setmain"); SET.saving = true; main.inert = true; mark(); setMsg(text);
+  try { return await work(); } finally { SET.saving = false; main.inert = false; mark(); }
+}
+async function closeSettings() { if (await closeOk("Close")) $("#setDlg").close(); }
+async function saveAll() {
+  const cur = SET.page, todo = changedPages(); if (!todo.length || SET.saving) return;
+  if (cur.dirty) cur.body = cur.read();
+  const good = [], bad = [], main = $(".setmain"), focus = document.activeElement;
+  SET.saving = true; main.inert = true; mark(); setMsg("Saving …");
+  try {
+    for (const p of todo) {                       // one that is refused doesn't hold up the others
+      try { p.answer = await sapi(p.path, p.body); p.dirty = false; SET.kept.delete(p.key); good.push(p); }
+      catch (e) { if (e.login) { main.inert = false; return await showLogin(); } bad.push([p, e]); }
+    }
+    if (good.some((p) => p.cat === "machines")) refreshAll();
+    if (bad.length) {
+      const [p, e] = bad.find(([x]) => x === cur) || bad[0]; bringBack(p.key);
+      const t = e.message.charAt(0).toUpperCase() + e.message.slice(1);
+      p.refused?.(e);
+      return setMsg((todo.length > 1 ? `${pageName(p)} is not saved: ` : "") + t + (/[.!?]$/.test(t) ? "" : "."), "err");
+    }
+    const own = good.includes(cur) ? await cur.after(cur.answer) : SET.page.key === "machines" ? await loadMachines() : "";
+    if (SET.token) setMsg(good.length === 1 && own ? own : `Saved: ${good.map(pageName).join(", ")}.`, "ok");
+  } finally { SET.saving = false; main.inert = false; mark(); if (SET.token && focus?.isConnected) focus.focus({ preventScroll: true }); }
+}
+function goSettings(cat) { if (bringBack(cat)) return; putAside(cat); SET.cat = cat; renderNav(); return SETCATS.find((c) => c.key === cat).show(); }
+function openSettings() {
   if (!$("#setDlg").open) $("#setDlg").showModal();
-  if (!SET.token) return showLogin();
-  try { SET.data = await sapi("api/settings"); showList(); }
-  catch (e) { if (e.login) showLogin(); else { setBody.innerHTML = ""; setMsg(e.message, "err"); } }
+  return SET.token ? goSettings(SET.cat) : showLogin();
+}
+async function loadMachines() {
+  const here = setPage("machines", "Machines"); setBody.innerHTML = `<p class="hint">Reading …</p>`;
+  try { const d = await sapi("api/settings"); if (!here()) return; SET.data = d; showList(); }
+  catch (e) { if (!here()) return; if (e.login) showLogin(); else { setBody.innerHTML = ""; setMsg(e.message, "err"); } }
 }
 async function showLogin() {
-  $("#setTitle").textContent = "Settings";
+  const here = setPage("login", "Log in"); renderNav();
   const st = await fetch("api/admin").then((r) => r.json()).catch(() => ({}));
+  if (!here()) return;
   if (st.available === false) { setBody.innerHTML = `<p>Settings are not available in this version.</p>`; return; }
   const first = !st.password_set;
+  if (first) $("#setTitle").textContent = "Choose an admin password";
   setBody.innerHTML = `<form class="slogin" id="sLogin" autocomplete="off">
     ${first ? `<p style="margin:0">Choose an admin password for this page. Everyone who changes machines needs it.
       Forgotten? Run <b>tools\\reset_admin_pi.bat</b> on the PC (or <code>python run.py --set-admin-password</code> on the monitor).</p>` :
@@ -2352,33 +2526,139 @@ async function showLogin() {
 const ctlLabel = (id) => (SET.data.controls.find((c) => c.id === id) || {}).label || String(id || "").toUpperCase();
 const xferLabel = { off: "off", read: "browse + fetch", send: "browse + fetch + send" };
 function showList() {
-  $("#setTitle").textContent = "Machines";
-  const ms = SET.data.machines;
+  setPage("machines", "Machines");
+  const ms = SET.data.machines, kept = (id) => SET.kept.has("machine:" + id), news = [...SET.kept.values()].filter((p) => p.isNew);
+  const notYet = `<span class="chgd">not saved yet</span>`, undo = (k) => `<button type="button" class="btn sec" data-undo="${esc(k)}">Undo</button> `;
   setBody.innerHTML = `<p class="hint" style="margin:0 0 10px">Changes are saved in ${esc(SET.data.config)} on the monitor (comments in it are kept).
     Only the machine you change reconnects; the others keep running.</p>
     <table><thead><tr><th>Machine</th><th>Control</th><th>Address</th><th>Transfer</th><th>Wait rules</th><th></th></tr></thead><tbody>
-    ${ms.map((m, i) => `<tr><td><b>${esc(m.values.name || m.id)}</b> <span class="hint">${esc(m.id)}${m.values.enabled === false ? " · off" : ""}</span></td>
+    ${ms.map((m, i) => `<tr><td><b>${esc(m.values.name || m.id)}</b> <span class="hint">${esc(m.id)}${m.values.enabled === false ? " · off" : ""}</span>${kept(m.id) ? notYet : ""}</td>
       <td>${esc(String(m.control).toUpperCase())}</td><td>${esc(m.values.host || "")}${m.values.port ? ":" + esc(m.values.port) : ""}</td>
       <td>${esc(m.values.transfer ? xferLabel[m.values.transfer] : "-")}</td><td>${m.wait.length || ""}</td>
-      <td class="r"><button type="button" class="btn sec" data-edit="${i}">Edit</button></td></tr>`).join("") ||
-      `<tr><td colspan="6" class="hint">No machines yet.</td></tr>`}</tbody></table>
-    <div class="sbar"><button type="button" class="btn" id="sAdd">+ Add machine</button>
-      <button type="button" class="btn sec" id="sNotify">✉ E-mail notifications</button><span class="spacer"></span>
-      <button type="button" class="btn sec" id="sLogout">Log out</button></div>`;
-  setBody.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => showEdit(ms[+b.dataset.edit]));
+      <td class="r">${kept(m.id) ? undo("machine:" + m.id) : ""}<button type="button" class="btn sec" data-edit="${i}">Edit</button></td></tr>`).join("") +
+      news.map((p) => `<tr><td><b>${esc(pageName(p))}</b>${notYet}</td><td>${esc(p.body.control.toUpperCase())}</td><td>${esc(p.body.values.host || "")}</td><td></td><td></td>
+      <td class="r">${undo(p.key)}<button type="button" class="btn sec" data-new="${esc(p.key)}">Edit</button></td></tr>`).join("") ||
+      `<tr><td colspan="6" class="hint">No machines yet.</td></tr>`}</tbody></table>`;
+  $("#setActs").innerHTML = `<button type="button" class="btn sec" id="sAdd">+ Add machine</button>`;
+  setBody.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => { const m = ms[+b.dataset.edit]; if (!bringBack("machine:" + m.id)) showEdit(m); });
+  setBody.querySelectorAll("[data-new]").forEach((b) => b.onclick = () => bringBack(b.dataset.new));
+  setBody.querySelectorAll("[data-undo]").forEach((b) => b.onclick = () => { SET.kept.delete(b.dataset.undo); loadMachines(); });
   $("#sAdd").onclick = () => {
-    let n = ms.length + 1; while (ms.some((m) => m.id === "m" + n)) n++;
-    showEdit({ id: "m" + n, control: "fanuc", values: {}, wait: [], other: [], isNew: true });
+    const used = [...ms.map((m) => m.id), ...news.map((p) => p.body.id)];
+    let n = ms.length + 1; while (used.includes("m" + n)) n++;
+    showEdit({ id: "m" + n, key: "new:" + Date.now(), control: "fanuc", values: {}, wait: [], other: [], isNew: true });
   };
-  $("#sNotify").onclick = () => showNotify();
-  $("#sLogout").onclick = async () => { try { await sapi("api/admin/logout", {}); } catch (e) {} SET.token = ""; sessionStorage.removeItem("mmAdmin"); $("#setDlg").close(); };
+}
+// ---- machine groups (data/groups.json on the monitor)
+// A list; Edit opens the machines of that group under its row. Everything works on `groups` and `off`; Save stores all at once.
+async function showGroups() {
+  const here = setPage("groups", "Machine groups"), page = SET.page;
+  setBody.innerHTML = `<p class="hint">Reading …</p>`;
+  let d;
+  try { d = await sapi("api/groups"); if (!here()) return; }
+  catch (e) { if (!here()) return; if (e.login) return showLogin(); setBody.innerHTML = `<p class="smsg err">${esc(e.message)}</p>`; return; }
+  if (!d.available) { setBody.innerHTML = `<p class="hint">Not available on this monitor.</p>`; return; }
+  const ms = [...d.machines].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const known = (ids) => ms.filter((m) => ids.includes(m.id)).map((m) => m.id), names = (ids) => ms.filter((m) => ids.includes(m.id)).map((m) => m.name);
+  // machines that are no longer in the monitor aren't shown, but stay as they are: their history still counts, and they can come back
+  const gone = (ids) => ids.filter((id) => !ms.some((m) => m.id === id));
+  const load = (g) => ({ id: g.id, name: g.name, machines: known(g.machines), gone: gone(g.machines) }), sig = (g) => JSON.stringify([g.name.trim(), known(g.machines)]);
+  let off = known(d.not_counted);                                   // not counted in All machines
+  const groups = d.groups.map(load), was = new Map(groups.map((g) => [g.id, sig(g)])), offWas = String(off);
+  const isChanged = (g) => was.get(g.id) !== sig(g), blank = (g) => !g.id && !g.name.trim() && !g.machines.length;
+  const few = (l) => esc(l.slice(0, 5).join(", ")) + (l.length > 5 ? ` <span class="hint">and ${l.length - 5} more</span>` : "");
+  let open = null;                                                  // the row that is being edited: "all", a group or null
+  const rows = () => ["all", ...groups];
+  const settle = () => { page.dirty = groups.some((g) => isChanged(g) && !blank(g)) || String(known(off)) !== offWas; mark(); };
+  const btn = (what, text, more) => `<button type="button" class="btn sec" data-do="${what}" ${more || ""}>${text}</button>`;
+  const cells = (g) => {
+    const all = g === "all", ch = all ? String(known(off)) !== offWas : isChanged(g);
+    return `<td><b>${all ? "All machines" : esc(g.name.trim() || "(no name)")}</b>${ch ? `<span class="chgd">not saved yet</span>` : ""}</td>
+      <td>${all ? (off.length ? `Not counted: ${few(names(off))}` : "Every machine counts") : few(names(g.machines)) || `<span class="hint">No machines yet</span>`}</td>
+      <td class="r">${[ch && (all || g.id) ? btn("undo", "Undo") : "", all ? "" : btn("remove", "Remove"),
+        btn("edit", g === open ? "Done" : "Edit", `aria-expanded="${g === open}"`)].join(" ")}</td>`;
+  };
+  const box = (g) => {
+    const all = g === "all", on = (id) => (all ? !off.includes(id) : g.machines.includes(id));
+    const also = (id) => groups.filter((x) => x !== g && x.machines.includes(id)).map((x) => x.name).join(", ");
+    return `<div class="gbox">${all ? `<p class="hint">Ticked machines count in the running time, parts and week record of all machines together. Untick a machine you only want to see,
+        for example a 3D printer. It stays on the dashboard and still counts in its own groups.</p>`
+        : `<div class="sgrid"><label for="gName">Name</label><div><input type="text" id="gName" maxlength="40" placeholder="For example Mills" value="${esc(g.name)}"></div></div>`}
+      <div class="gfind">${ms.length > 8 ? `<input type="search" id="gFind" placeholder="Search a machine" aria-label="Search a machine">` : ""}<span class="hint" id="gNum"></span></div>
+      <div class="gscroll"><table class="gpick"><thead><tr><th></th><th>Machine</th><th>Control</th><th class="also">${all ? "Groups" : "Also in"}</th></tr></thead><tbody>${ms.map((m) =>
+        `<tr><td><input type="checkbox" value="${esc(m.id)}" aria-label="${esc(m.name)}" ${on(m.id) ? "checked" : ""}></td><td><b>${esc(m.name)}</b> <span class="hint">${esc(m.id)}</span></td>
+          <td>${esc(String(m.control || "").toUpperCase())}</td><td class="also">${esc(also(m.id))}</td></tr>`).join("") || `<tr><td colspan="4" class="hint">No machines yet.</td></tr>`}</tbody></table></div></div>`;
+  };
+  // the row of the open group while it is being edited (the list under it stays as it is)
+  const refresh = () => {
+    $("#gNum").textContent = open === "all" ? `${ms.length - off.length} of ${ms.length} count` : `${open.machines.length} of ${ms.length} chosen`;
+    setBody.querySelector("tr.gon").innerHTML = cells(open); settle();
+  };
+  function draw() {
+    const y = $("#setPage").scrollTop;
+    groups.splice(0, groups.length, ...groups.filter((g) => g === open || !blank(g)));
+    setBody.innerHTML = `<p class="hint" style="margin:0 0 10px">Every group is a tab on the dashboard, with its own numbers. A machine can be in more than one.</p>
+      <table class="gtab"><thead><tr><th>Group</th><th>Machines</th><th></th></tr></thead><tbody id="gRows">${rows().map((g, i) =>
+        `<tr data-i="${i}" class="${g === open ? "gon" : ""}">${cells(g)}</tr>${g === open ? `<tr class="gopen"><td colspan="3">${box(g)}</td></tr>` : ""}`).join("")}</tbody></table>`;
+    $("#setPage").scrollTop = y; settle();
+    if (open) { refresh(); setBody.querySelector(".gopen").scrollIntoView({ block: "nearest" }); }
+    const t = $("#gRows");
+    t.onclick = (e) => {
+      const b = e.target.closest("[data-do]"), r = e.target.closest(".gpick tbody tr");
+      if (r && e.target.type !== "checkbox") return r.querySelector("input")?.click();      // the whole row
+      if (!b) return;
+      const i = +b.closest("[data-i]").dataset.i, g = rows()[i], what = b.dataset.do;
+      setMsg("");
+      if (what === "edit") open = open === g ? null : g;
+      else if (what === "remove") return remove(g);
+      else if (g === "all") off = known(d.not_counted);
+      else { const o = load(d.groups.find((x) => x.id === g.id)); groups[i - 1] = o; if (open === g) open = o; }
+      draw(); setBody.querySelector(`[data-i="${i}"] [data-do="${what === "edit" ? "edit" : "undo"}"]`)?.focus({ preventScroll: true });
+    };
+    t.oninput = (e) => {                          // what counts as a change is decided here (settle), not by every key
+      e.stopPropagation(); const x = e.target;
+      if (x.id === "gFind") { const q = x.value.trim().toLowerCase(); t.querySelectorAll(".gpick tbody tr").forEach((r) => { r.hidden = !r.textContent.toLowerCase().includes(q); }); return; }
+      const put = (l, yes) => [...l.filter((id) => id !== x.value), ...(yes ? [x.value] : [])];
+      if (x.id === "gName") open.name = x.value; else if (open === "all") off = put(off, !x.checked); else open.machines = put(open.machines, x.checked);
+      setMsg(""); refresh(); };
+  }
+  // at once, after asking. Changes in other groups that aren't saved yet stay that way: what is stored now is sent back without this group.
+  async function remove(g) {
+    const name = g.name.trim();
+    if (!blank(g) && !await xDialog(`Remove ${name ? `the group ${name}` : "this group"}?`, `${g.id ? "Its tab disappears from the dashboard. " : ""}The machines and their history stay.`, "Remove", false, true)) return;
+    if (g.id) {
+      try {
+        await busy("Removing …", async () => {
+          const now = await sapi("api/groups");
+          const r = await sapi("api/settings/groups", { groups: now.groups.filter((x) => x.id !== g.id), not_counted: now.not_counted, rev: now.rev });
+          if (now.rev === d.rev) d.rev = r.rev;       // else somebody else changed the groups too: Save will say so
+        });
+        refreshAll();
+      } catch (e) { if (!here()) return; if (e.login) return showLogin(); return setMsg(e.message, "err"); }
+    }
+    if (open === g) open = null;
+    groups.splice(groups.indexOf(g), 1);
+    draw(); setMsg(g.id ? `Group ${name} removed.` : "", "ok");
+  }
+  $("#setActs").innerHTML = `<button type="button" class="btn sec" id="gAdd">+ Add group</button>`;
+  $("#gAdd").onclick = () => { open = { name: "", machines: [] }; groups.push(open); setMsg(""); draw(); $("#gName").focus(); };
+  draw();
+  canSave({ path: "api/settings/groups",
+    read: () => ({ groups: groups.filter((g) => !blank(g)).map((g) => ({ id: g.id, name: g.name, machines: [...g.machines, ...(g.gone || [])] })),
+      not_counted: [...off, ...gone(d.not_counted)], rev: d.rev }),
+    // changed in another window: saving would undo that
+    refused: (e) => { if (!/another window/.test(e.message) || $("#gNew")) return;
+      $("#gAdd").insertAdjacentHTML("afterend", ` <button type="button" class="btn sec" id="gNew" title="Changes on this page that aren't saved are lost">Load the newest groups</button>`);
+      $("#gNew").onclick = () => { page.dirty = false; showGroups(); }; },
+    after: async () => { const y = $("#setPage").scrollTop; refreshAll(); await showGroups(); $("#setPage").scrollTop = y; return "Saved."; } });
 }
 // ---- e-mail notifications (data/notify.json on the monitor)
 async function showNotify() {
-  $("#setTitle").textContent = "E-mail notifications";
+  const here = setPage("notify", "E-mail notifications");
   setBody.innerHTML = `<p class="hint">Reading …</p>`;
   let d;
-  try { d = await sapi("api/notify"); } catch (e) { setBody.innerHTML = `<p class="smsg err">${esc(e.message)}</p>`; return; }
+  try { d = await sapi("api/notify"); if (!here()) return; }
+  catch (e) { if (!here()) return; if (e.login) return showLogin(); setBody.innerHTML = `<p class="smsg err">${esc(e.message)}</p>`; return; }
   if (!d.available) { setBody.innerHTML = `<p class="hint">Not available on this monitor.</p>`; return; }
   const c = d.settings;
   const num = (k, lbl, help) => `<label for="n_${k}">${lbl}</label><div><input type="number" min="0" id="n_${k}" value="${esc(c[k])}">${help ? `<div class="shelp">${help}</div>` : ""}</div>`;
@@ -2418,17 +2698,15 @@ async function showNotify() {
       <label for="n_password">Password</label><div><input type="password" id="n_password" autocomplete="new-password" placeholder="${c.password.set ? "(unchanged - type to replace)" : ""}">
         ${c.password.set ? `<label class="shelp"><input type="checkbox" id="n_password_clear"> remove the stored password</label>` : ""}</div>
     </div></details>
-    <div class="sbar"><button type="button" class="btn" id="nSave">Save</button>
-      <button type="button" class="btn sec" id="nTest">Send test e-mail</button><span class="spacer"></span>
-      <button type="button" class="btn sec" id="nBack">‹ Machines</button></div>
     <h3 class="dh" style="margin-top:16px">Last e-mails</h3>
     <div class="scroll"><table><thead><tr><th>When</th><th>Machine</th><th>Subject</th><th>Result</th></tr></thead><tbody id="nLog"></tbody></table></div>`;
+  $("#setActs").innerHTML = `<button type="button" class="btn sec" id="nTest">Send test e-mail</button>`;
   const logRows = (log) => (log || []).map((r) => `<tr><td>${when(r.ts)}</td><td>${esc(r.machine_id || "")}</td><td>${esc(r.subject || "")}</td>
         <td class="${r.result === "sent" ? "" : "bad"}">${esc(r.result || "")}</td></tr>`).join("") || `<tr><td colspan="4" class="hint">None yet.</td></tr>`;
   $("#nLog").innerHTML = logRows(d.log);
   setBody.querySelector("details.sadv").addEventListener("toggle", (ev) => {
     if (ev.target.open) ev.target.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
-  const refreshLog = async () => { try { $("#nLog").innerHTML = logRows((await sapi("api/notify")).log); } catch (e) {} };
+  const refreshLog = async () => { try { const n = await sapi("api/notify"); if (here()) $("#nLog").innerHTML = logRows(n.log); } catch (e) {} };
   const read = () => {
     const o = {};
     for (const k of Object.keys(c)) {
@@ -2441,17 +2719,17 @@ async function showNotify() {
     o.work_days = [...setBody.querySelectorAll("[data-day]")].filter((x) => x.checked).map((x) => x.dataset.day).join(",");
     return o;
   };
-  $("#nBack").onclick = () => showList();
-  $("#nSave").onclick = async () => {
-    try { await sapi("api/settings/notify", read()); setMsg("Saved.", "ok"); refreshLog(); } catch (e) { setMsg(e.message, "err"); }
-  };
+  canSave({ path: "api/settings/notify", read, after: () => {
+    const pw = $("#n_password"), no = $("#n_password_clear");      // stored now: not again with the next save
+    if (pw.value || no?.checked) { pw.placeholder = pw.value ? "(unchanged - type to replace)" : ""; pw.value = ""; if (no) no.checked = false; }
+    refreshLog(); return "Saved."; } });
   $("#nTest").onclick = async () => {
     setMsg("Sending …");
     try {
-      const r = await sapi("api/settings/notify-test", read());
+      const r = await sapi("api/settings/notify-test", read()); if (!here()) return;
       setMsg(r.result === "sent" ? `Test e-mail sent via ${r.host} - check the inbox (and spam).` : `Not sent: ${r.result}`, r.result === "sent" ? "ok" : "err");
       refreshLog();
-    } catch (e) { setMsg(e.message, "err"); }
+    } catch (e) { if (!here()) return; if (e.login) return showLogin(); setMsg(e.message, "err"); }
   };
 }
 function fieldHtml(f, m) {
@@ -2491,9 +2769,8 @@ function readWait() {
   return [...setBody.querySelectorAll(".swait")].map((row) => Object.fromEntries(
     [...row.querySelectorAll("[data-w]")].map((el) => [el.dataset.w, el.value]))).filter((r) => r.value.trim());
 }
-function showEdit(m) {
-  SET.edit = m;
-  $("#setTitle").textContent = m.isNew ? "Add machine" : `Edit ${m.values.name || m.id}`;
+function showEdit(m, wasChanged = false) {
+  const here = setPage(m.key || "machine:" + m.id, m.isNew ? "Add machine" : `Edit ${m.values.name || m.id}`);
   const fields = SET.data.fields.filter((f) => !f.controls || f.controls.includes(m.control));
   const main = fields.filter((f) => ["name", "host", "protocol", "port", "enabled", "username", "password", "security", "serial", "access_code"].includes(f.key));
   const warm = fields.filter((f) => f.key === "warmup_programs");
@@ -2516,42 +2793,46 @@ function showEdit(m) {
     <div class="ssec">More</div>
     <div class="sgrid">${more.map((f) => fieldHtml(f, m)).join("")}</div>
     ${m.other && m.other.length ? `<p class="hint">Also set in ${esc(SET.data.config)} (change there): ${m.other.map(esc).join(", ")}</p>` : ""}
-    <div class="sbar"><button type="button" class="btn" id="sSave">${m.isNew ? "Add machine" : "Save"}</button>
-      <button type="button" class="btn sec" id="sTest">Test connection</button>
-      <button type="button" class="btn sec" id="sBack">Back</button><span class="spacer"></span>
-      ${m.isNew ? "" : `<button type="button" class="btn danger" id="sDel">Remove machine</button>`}</div>
     <div id="sOut"></div>`;
+  $("#setActs").innerHTML = `<button type="button" class="btn sec" id="sBack">Back</button><button type="button" class="btn sec" id="sTest">Test connection</button>${
+    m.isNew ? "" : `<button type="button" class="btn danger" id="sDel">Remove machine</button>`}`;
   const keep = () => { const { vals } = readFields(m); Object.assign(m.values, vals); m.wait = readWait(); if (m.isNew) m.id = $("#sId").value.trim(); };
-  $("#sCtl").onchange = () => { keep(); m.control = $("#sCtl").value; showEdit(m); };
-  if ($("#sf_protocol")) $("#sf_protocol").onchange = () => { keep(); showEdit(m); };   // Haas: port placeholder
-  $("#sWaitAdd").onclick = () => { $("#sWait").insertAdjacentHTML("beforeend", waitRow({ reason: "robot", action: "pause" })); bindWait(); $("#sWait").lastElementChild.querySelector("input").focus(); };
-  const bindWait = () => setBody.querySelectorAll("[data-wdel]").forEach((b) => b.onclick = () => b.parentElement.remove());
+  $("#sCtl").onchange = () => { keep(); m.control = $("#sCtl").value; showEdit(m, true); };
+  if ($("#sf_protocol")) $("#sf_protocol").onchange = () => { keep(); showEdit(m, true); };   // Haas: port placeholder
+  $("#sWaitAdd").onclick = () => { changed(); $("#sWait").insertAdjacentHTML("beforeend", waitRow({ reason: "robot", action: "pause" })); bindWait(); $("#sWait").lastElementChild.querySelector("input").focus(); };
+  const bindWait = () => setBody.querySelectorAll("[data-wdel]").forEach((b) => b.onclick = () => { changed(); b.parentElement.remove(); });
   bindWait();
   const payload = () => { const { vals, clear } = readFields(m); return { id: m.isNew ? $("#sId").value.trim() : m.id, new: !!m.isNew, control: $("#sCtl").value, values: vals, clear, wait: readWait() }; };
+  canSave({ path: "api/settings/machine", read: payload, isNew: m.isNew,
+    name: (body) => body.values.name || body.id || "New machine",
+    after: async (r) => { await loadMachines(); return r.changed === false ? "Nothing changed." : "Saved - the machine reconnects with the new settings."; } });
+  if (wasChanged) changed();                    // drawn again with another control type: still not saved
   const out = (html) => { $("#sOut").innerHTML = html; $("#sOut").scrollIntoView({ block: "nearest" }); };
-  $("#sBack").onclick = () => openSettings();
+  $("#sBack").onclick = () => goSettings("machines");
   $("#sTest").onclick = async () => {
-    const b = $("#sTest"); b.disabled = true; out(`<p class="smsg">Connecting… (up to 25 s)</p>`);
-    try { const r = await sapi("api/settings/test", payload());
-      out(`<pre>${esc(r.lines.join("\n"))}</pre><p class="smsg ${r.ok ? "ok" : "err"}">${r.ok ? "Connection works." : "No working connection."}</p>`); }
-    catch (e) { if (e.login) return showLogin(); out(`<p class="smsg err">${esc(e.message)}</p>`); }
+    const b = $("#sTest"); b.disabled = true; out(""); setMsg("Connecting… (up to 25 s)");
+    try { const r = await sapi("api/settings/test", payload()); if (!here()) return;
+      setMsg(r.ok ? "Connection works." : "No working connection.", r.ok ? "ok" : "err"); out(`<pre>${esc(r.lines.join("\n"))}</pre>`); }
+    catch (e) { if (!here()) return; if (e.login) return showLogin(); setMsg(e.message, "err"); }
     b.disabled = false;
   };
-  $("#sSave").onclick = async () => {
-    const b = $("#sSave"); b.disabled = true;
-    try { const r = await sapi("api/settings/machine", payload());
-      SET.data = await sapi("api/settings"); showList();
-      setMsg(r.changed === false ? "Nothing changed." : "Saved - the machine reconnects with the new settings.", "ok"); refreshAll();
-    } catch (e) { if (e.login) return showLogin(); out(`<p class="smsg err">${esc(e.message)}</p>`); b.disabled = false; }
-  };
   if ($("#sDel")) $("#sDel").onclick = async () => {
-    if (!confirm(`Remove ${m.values.name || m.id} from the monitor? It disappears from the dashboard; its history stays in the database and comes back if a machine with ID ${m.id} is added again.`)) return;
-    try { await sapi("api/settings/delete", { id: m.id }); SET.data = await sapi("api/settings"); showList(); setMsg("Machine removed.", "ok"); refreshAll(); }
-    catch (e) { if (e.login) return showLogin(); out(`<p class="smsg err">${esc(e.message)}</p>`); }
+    if (!await xDialog(`Remove ${m.values.name || m.id}?`, `It disappears from the dashboard. Its history stays in the database and comes back if a machine with ID <b>${esc(m.id)}</b> is added again.`, "Remove", false, true)) return;
+    try { await busy("Removing … (up to 20 s)", () => sapi("api/settings/delete", { id: m.id })); refreshAll(); if (!here()) return;
+      SET.page.dirty = false; await loadMachines(); setMsg("Machine removed.", "ok"); }
+    catch (e) { if (!here()) return; if (e.login) return showLogin(); setMsg(e.message, "err"); }
   };
 }
 $("#setBtn").onclick = openSettings;
-$("#setClose").onclick = () => $("#setDlg").close();
+$("#setClose").onclick = $("#setCancel").onclick = closeSettings;
+$("#setSave").onclick = saveAll;
+// Esc: asked at the key press, because browsers don't always let a page stop the closing itself ("cancel")
+// and can take two windows that are open together as one
+const onEsc = (d, close) => d.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); if (!e.repeat) close(); } });
+onEsc($("#setDlg"), closeSettings); onEsc($("#xDlg"), () => $("#xDlg").close("cancel"));
+$("#setDlg").addEventListener("cancel", (e) => { e.preventDefault(); closeSettings(); });
+setBody.addEventListener("input", changed);
+addEventListener("beforeunload", (e) => { if (changedPages().length) e.preventDefault(); });
 setInterval(refreshLive, 3000);
 setInterval(() => refreshAll(true), 30000);
 setInterval(() => overview && renderCards(), 1000);
