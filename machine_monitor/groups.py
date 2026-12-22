@@ -12,7 +12,7 @@ class Groups:
     def __init__(self, data_dir: str, name: str = "groups.json"):
         self.path = os.path.join(data_dir, name)
         self.lock = threading.Lock()
-        self.cfg = {"groups": [], "not_counted": [], "next": 1, "rev": 0}
+        self.cfg = {"groups": [], "not_counted": [], "order": [], "next": 1, "rev": 0}
         try:
             with open(self.path, encoding="utf-8") as f:
                 self.cfg = {**self.cfg, **json.load(f)}
@@ -20,15 +20,18 @@ class Groups:
             pass
 
     def get(self) -> dict:
-        """{"groups": [{"id", "name", "machines": [id]}], "not_counted": [id]}"""
+        """{"groups": [{"id", "name", "machines": [id]}], "not_counted": [id], "order": [id]}. A group's machines are in the
+        order of its tab; "order" is the order of All machines (machines not in it follow in the order of config.toml)."""
         with self.lock:
-            return {"groups": [dict(g) for g in self.cfg["groups"]], "not_counted": list(self.cfg["not_counted"])}
+            return {"groups": [dict(g) for g in self.cfg["groups"]], "not_counted": list(self.cfg["not_counted"]),
+                    "order": list(self.cfg.get("order") or [])}
 
     def page(self) -> dict:
         """For the Settings page: get() plus the number of the version it shows (see save)."""
         with self.lock:
             rev = self.cfg["rev"]
-            return {"groups": [dict(g) for g in self.cfg["groups"]], "not_counted": list(self.cfg["not_counted"]), "rev": rev}
+            return {"groups": [dict(g) for g in self.cfg["groups"]], "not_counted": list(self.cfg["not_counted"]),
+                    "order": list(self.cfg.get("order") or []), "rev": rev}
 
     def machines(self, gid: str):
         """The machine IDs of a group, or None when there is no such group (any more)."""
@@ -66,7 +69,9 @@ class Groups:
                 else:                          # never an ID that was used before: it can be in a bookmark
                     gid, nxt = f"g{nxt}", nxt + 1
                 out.append({"id": gid, "name": name, "machines": ids(g.get("machines", []))})
-            c = {"groups": out, "not_counted": ids(new.get("not_counted", [])), "next": nxt,
+            # "order" left out (an older page): the order that was there stays
+            order = ids(new["order"]) if "order" in new else list(self.cfg.get("order") or [])
+            c = {"groups": out, "not_counted": ids(new.get("not_counted", [])), "order": order, "next": nxt,
                  "rev": self.cfg["rev"] + 1}
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             with open(self.path + ".tmp", "w", encoding="utf-8") as f:

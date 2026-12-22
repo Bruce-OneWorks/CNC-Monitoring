@@ -196,3 +196,30 @@ def test_operator_alarms_saved_as_lines(tmp_path):
     assert ui == 'PLC 215\nCorrect tool in spindle ?\n"x"'
     svc.save({"id": "m1", "control": "fanuc", "values": {"operator_alarms": ""}})
     assert "operator_alarms" not in tomllib.loads(cfg.read_text())["machine"][0]
+
+
+def test_haas_alarm_inputs_dropdown(tmp_path):
+    """Off / the built-in Classic mill list from Settings; an own [[machine.alarm_inputs]] list is never rewritten."""
+    import tomllib
+    from machine_monitor.admin import Admin
+    from machine_monitor.settings import SettingsService, alarm_inputs_mode
+    assert alarm_inputs_mode(None) == "" and alarm_inputs_mode("classic_mill") == "classic_mill"
+    assert alarm_inputs_mode(True) == "classic_mill" and alarm_inputs_mode([{"var": 1007}]) == "custom"
+    cfg = tmp_path / "config.toml"
+    cfg.write_text('[[machine]]\nid = "a"\nname = "Mini"\ncontrol = "haas"\nhost = "192.0.2.1"\n\n'
+                   '[[machine]]\nid = "b"\nname = "Own"\ncontrol = "haas"\nhost = "192.0.2.2"\n\n'
+                   '[[machine.alarm_inputs]]\nvar = 1007\nnormal = 1\ntext = "E-stop"\n', encoding="utf-8")
+    s = SettingsService(str(cfg), str(tmp_path), Admin(str(tmp_path)))
+    ms = lambda: {m["id"]: m for m in tomllib.loads(cfg.read_text(encoding="utf-8"))["machine"]}
+    vals = {m["id"]: m["values"] for m in s.machines()["machines"]}
+    assert vals["a"]["alarm_inputs"] == "" and vals["b"]["alarm_inputs"] == "custom"
+    s.save({"id": "a", "control": "haas", "values": {**vals["a"], "alarm_inputs": "classic_mill"}})
+    assert ms()["a"]["alarm_inputs"] == "classic_mill"
+    s.save({"id": "a", "control": "haas", "values": {**vals["a"], "alarm_inputs": ""}})
+    assert "alarm_inputs" not in ms()["a"]
+    # the own list: saving the machine (name changed) keeps it, and it can't be switched from here
+    s.save({"id": "b", "control": "haas", "values": {**vals["b"], "name": "Own list"}})
+    assert ms()["b"]["name"] == "Own list" and ms()["b"]["alarm_inputs"] == [{"var": 1007, "normal": 1, "text": "E-stop"}]
+    import pytest
+    with pytest.raises(ValueError):
+        s.save({"id": "b", "control": "haas", "values": {**vals["b"], "alarm_inputs": "classic_mill"}})

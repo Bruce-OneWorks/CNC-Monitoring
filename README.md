@@ -89,6 +89,24 @@ too long or goes offline – during the night shift, for example.
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+**Your own groups, as tabs**<br>
+Mills, lathes, 5-axis or one cell: every group gets a tab with its own numbers, timeline and week record. A
+3D printer can be on the screen without counting in the shop's numbers.
+
+<img src="docs/images/machine-groups.png" alt="The dashboard with a tab for every group">
+
+</td>
+<td valign="top">
+
+**Plan a run**<br>
+Will tonight's programs make it on the tool life that's left? Put them in the order they'll run and see which
+tool runs out first, in which part and when.
+
+</td>
+</tr>
 </table>
 
 And a little fun for the shop screen: this week's running hours against the best week so far, with a 🏆 when

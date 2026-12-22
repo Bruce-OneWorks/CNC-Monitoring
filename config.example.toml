@@ -174,7 +174,7 @@ o8_digit_program_numbers = false       # true if the control has 8-digit O-numbe
 # Optional, Classic controls only (an NGC doesn't answer #1000-#1063): alarm texts from the discrete inputs.
 # Off unless set - Haas doesn't document the inputs per model and they differ (on a lathe "low lube" is the
 # hydraulic unit). Check the inputs with --probe first.
-# alarm_inputs = "classic_mill"   # the built-in Classic mill list (#1007 E-stop, #1008 door, #1011 air, ...)
+# alarm_inputs = "classic_mill"   # (or ⚙ Settings: Alarm texts from inputs) the built-in Classic mill list (#1007 E-stop, #1008 door, #1011 air, ...)
 # alarm_macro = 520           # optional: staging variable your G-code / #3000 macros set before alarming
 # [machine.alarm_macro_texts]
 # 1015 = "Spindle load limit exceeded"

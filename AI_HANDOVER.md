@@ -792,3 +792,27 @@ on the Pi - CRLF would break bash) and CRLF for `*.bat`. New sites: `GETTING_STA
 - Machines that were removed from the monitor aren't shown on the page, but stay in the groups and in `not_counted` when it is saved. Their
   history still counts in the week record, and the same ID can come back.
 - E-mails don't look at groups.
+
+## 5s. After #7-#10: Haas Classic / NGC, opt-in alarm texts, Settings fixes (2026-12-22)
+- Haas MDC: `?Q101` once at connect -> `driver.version` / `driver.classic` (NGC `100.x` = False; Classic mills `M..`, lathes `L..`
+  = True, Haas RD0063); fallback: a 3-field `Q600` answer = Classic. The USB/FNC handling from #7 (drop `main_program` when #4115
+  disagrees with Q500 at the start of a run) only runs when `classic is True`: on an NGC an early sub-program call looks the same.
+- Alarm texts from discrete inputs (#8) are opt-in: `alarm_inputs = "classic_mill"` (built-in list) or an own
+  `[[machine.alarm_inputs]]` list. Off = nothing read or guessed (`read_alarms()` returns None, as before). No inputs readable and no
+  `alarm_macro` -> None too (an NGC doesn't answer #1000-#1063). Fallback text "Alarm (no text available)". Reason: Haas doesn't
+  document the inputs per model (a lathe's "low lube" is the hydraulic unit).
+- Settings field `alarm_inputs` (Haas): Off / Classic mill list / Own list in config.toml. `settings.alarm_inputs_mode()` maps
+  config -> dropdown; an own list is never written or switched from Settings (ValueError), it stays as it is when the machine is saved.
+- `/api/settings` also returns `history` (every machine ID in the database, removed ones too): *Add machine* never suggests one of
+  those IDs, and a typed ID that has history gets a warning (it would take over that machine's parts, records and groups).
+- The Settings dialog is emptied when it closes and before it opens (`blankSettings`, only when nothing is unsaved: Close / Log out
+  ask first), so the last admin's page never shows before the login, and doesn't stay in the page in the background.
+- Machine order (2026-12-22): `groups.json` `order` = All machines; a group's `machines` list = its tab order. `/api/overview`
+  sorts by `_machine_order` (chosen order, then config.toml order - cached on the file's mtime -, then natural ID); `shown()` sorts
+  a group tab by its list. Settings: the list under *Edit* is the tab order (group: its machines, then the others A-Z), ⠿ drag
+  with pointer events on the document (moving the row ends a pointer capture), ↑ ↓ buttons, both off while searching.
+- Group tabs (2026-12-22): `#groupTabs.onshop` = folder tabs on the summary card (`#shop`, top-left corner square, first tab in
+  line with it, the chosen tab joined via `::after`); without the summary card (a machine chosen, <2 machines) they stay pills.
+  The card's title then only shows the period (the tab has the name). `fillMachineSel()` builds the header dropdown: optgroup
+  *Groups* (the current one has value "", the others `g:<id>`) + optgroup *Machines* (all, in overview order); picking `g:<id>`
+  = clicking that tab.

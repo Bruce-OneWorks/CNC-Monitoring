@@ -17,7 +17,7 @@ from tests.test_week_record import _setup
 
 def test_a_machine_in_two_groups(tmp_path):
     g = Groups(str(tmp_path))
-    assert g.get() == {"groups": [], "not_counted": []}
+    assert g.get() == {"groups": [], "not_counted": [], "order": []}
     r = g.save({"groups": [{"name": " Mills ", "machines": ["m1", "m2", "m1"]}, {"name": "Lathes", "machines": ["m2"]}],
                 "not_counted": ["p1"]})
     assert r["groups"] == [{"id": "g1", "name": "Mills", "machines": ["m1", "m2"]},
@@ -65,7 +65,7 @@ def test_an_older_page_does_not_undo_newer_changes(tmp_path):
 
 def test_damaged_file_gives_no_groups(tmp_path):
     (tmp_path / "groups.json").write_text("{oops")
-    assert Groups(str(tmp_path)).get() == {"groups": [], "not_counted": []}
+    assert Groups(str(tmp_path)).get() == {"groups": [], "not_counted": [], "order": []}
 
 
 def test_week_record_per_group(tmp_path):
@@ -159,3 +159,20 @@ def test_machine_name_that_is_a_number(site, tmp_path):
     cfg = tmp_path / "config.toml"
     cfg.write_text(cfg.read_text().replace('name = "Name m1"', "name = 2600"))
     assert [m["name"] for m in site("groups")["machines"]] == ["2600", "Name m2", "Name p1"]
+
+
+def test_order_is_kept(tmp_path):
+    """A group's machines are in the order of its tab; "order" is the order of All machines. A page that doesn't send
+    "order" (an older one) leaves it as it was."""
+    g = Groups(str(tmp_path))
+    g.save({"groups": [{"name": "Lathes", "machines": ["m3", "m1", "m2"]}], "order": ["m2", "m1"]})
+    assert g.get()["groups"][0]["machines"] == ["m3", "m1", "m2"] and g.get()["order"] == ["m2", "m1"]
+    g.save({"groups": g.get()["groups"]})
+    assert Groups(str(tmp_path)).get()["order"] == ["m2", "m1"]
+
+
+def test_overview_order(site):
+    """All machines: the chosen order first, then config.toml's order (m1, m2, p1 here), not the ID as text."""
+    assert [m["id"] for m in site("overview")["machines"]] == ["m1", "m2", "p1"]
+    site("settings/groups", {"groups": [], "order": ["p1", "m2"], "rev": site("groups")["rev"]})
+    assert [m["id"] for m in site("overview")["machines"]] == ["p1", "m2", "m1"]

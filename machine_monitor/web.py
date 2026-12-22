@@ -6,6 +6,7 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,6 +20,9 @@ STATIC = os.path.join(os.path.dirname(__file__), "static")
 
 
 _CACHE: dict = {}
+
+
+_CFG_ORDER = [None, []]          # (mtime of config.toml, machine IDs in its order)
 
 
 def cached(key, fn, span: float):
@@ -81,6 +85,23 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
             rows = sorted((r for m in only for r in fetch(m)), key=lambda r: -(r[key] or 0))
             return rows[:limit]
 
+        def _machine_order(self, order: list):
+            """Sort key for All machines: the order chosen in Settings, then the order of config.toml (so a new machine
+            goes to the end), then the ID with its number as a number (m2 before m10)."""
+            pos = {mid: i for i, mid in enumerate(order)}
+            cfg = []
+            if settings is not None:
+                try:
+                    mt = os.path.getmtime(settings.cfg_path)
+                    if _CFG_ORDER[0] != mt:            # read config.toml again only when it changed
+                        _CFG_ORDER[:] = [mt, [m["id"] for m in settings.machines()["machines"]]]
+                    cfg = _CFG_ORDER[1]
+                except (OSError, ValueError, KeyError):
+                    cfg = []
+            cpos = {mid: i for i, mid in enumerate(cfg)}
+            nat = lambda s: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", str(s))]
+            return lambda m: (pos.get(m["id"], len(pos) + cpos.get(m["id"], len(cpos))), nat(m["id"]))
+
         def _json(self, obj):
             self._send(200, json.dumps(obj, default=str).encode(), "application/json")
 
@@ -113,7 +134,8 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                         m.update(cached(("toolstat", m["id"], live.get("program"), live.get("tool_group"), live.get("tool")),
                                         lambda: store.tool_status(m["id"], live.get("program"), live), 1e9))
                         out.append(m)
-                    grp = groups.get() if groups else {"groups": [], "not_counted": []}
+                    grp = groups.get() if groups else {"groups": [], "not_counted": [], "order": []}
+                    out.sort(key=self._machine_order(grp.get("order") or []))
                     try:
                         week = store.week_record(now, grp["not_counted"], {g["id"]: g["machines"] for g in grp["groups"]})
                     except Exception:
@@ -159,7 +181,9 @@ def make_handler(store: Store, plc_jobs=None, transfers=None, about=None, settin
                                        "password_set": bool(settings and settings.admin.is_set())})
                 if u.path == "/api/settings":
                     self._admin()
-                    return self._json(settings.machines())
+                    # history: every machine the database knows (also removed ones), so Add machine never suggests their ID
+                    return self._json({**settings.machines(),
+                                       "history": [{"id": m["id"], "name": m.get("name")} for m in store.machines()]})
                 if u.path == "/api/groups":
                     self._admin()
                     if groups is None:

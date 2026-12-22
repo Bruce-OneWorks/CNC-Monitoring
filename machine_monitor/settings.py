@@ -47,11 +47,19 @@ FIELDS = [
      "help": "NGC: choose MTConnect (Settings > Network > MTConnect on) - state, part counter, program, tool and alarm "
              "texts, and it survives network drops.\n"
              "Classic control: choose Setting 143, only one program may connect to it at a time, and after a network drop "
-             "it can stop answering until Setting 143 is set to 0 and back. Alarm texts only if set up in config.toml "
-             "(alarm_inputs or alarm_macro, see config.example.toml). Leave the port empty unless Setting 143 has "
-             "another port."},
+             "it can stop answering until Setting 143 is set to 0 and back. Alarm texts only with 'Alarm texts from "
+             "inputs' below, or alarm_macro in config.toml. Leave the port empty unless Setting 143 has another port."},
     {"key": "port", "label": "Port", "type": "int", "controls": REAL, "help": "Empty = the control's usual port",
      "help_for": {"haas": "Empty = 5051 (Setting 143) or 8082 (MTConnect), whichever connection is chosen"}},
+    # alarm_inputs in config.toml: "classic_mill" (the driver's built-in list) or an own [[machine.alarm_inputs]] list;
+    # an own list is never written from here ("custom" keeps it as it is)
+    {"key": "alarm_inputs", "label": "Alarm texts from inputs", "type": "select", "controls": ["haas"], "default": "",
+     "options": [["", "Off"], ["classic_mill", "Classic mill list (built in)"], ["custom", "Own list in config.toml"]],
+     "help": "Classic control on Setting 143 only (an NGC doesn't answer these inputs; with MTConnect the alarm texts come "
+             "from the control). Reads the discrete inputs on ALARM ON and names e.g. E-stop, door open, low air or low lube.\n"
+             "Off unless you choose it: Haas doesn't document the inputs per model and they differ (on a lathe 'low lube' is "
+             "the hydraulic unit). Check them first with --probe. An own list: [[machine.alarm_inputs]] in config.toml, "
+             "see config.example.toml."},
     {"key": "enabled", "label": "Monitor this machine", "type": "bool", "default": True},
     {"key": "channel", "label": "NC channel", "type": "int", "controls": ["dmgmdc"], "default": 1,
      "help": "Which NC channel to read (default 1). Only for multi-channel machines."},
@@ -136,6 +144,15 @@ def default_of(f: dict, control: str):
     if f["key"] == "transfer":
         return "off" if control == "fanuc" else "read"
     return f.get("default")
+
+
+def alarm_inputs_mode(v) -> str:
+    """alarm_inputs in config.toml -> the dropdown: "" off, "classic_mill" the built-in list, "custom" an own list."""
+    if isinstance(v, list):
+        return "custom"
+    if v is True or (isinstance(v, str) and v.strip().lower() == "classic_mill"):
+        return "classic_mill"
+    return ""
 
 
 def transfer_mode(v, control: str) -> str:
@@ -236,6 +253,8 @@ class SettingsService:
                     vals[k] = {"set": bool(m.get(k))}
                 elif k == "transfer":
                     vals[k] = transfer_mode(m.get(k), c)
+                elif k == "alarm_inputs":
+                    vals[k] = alarm_inputs_mode(m.get(k))
                 elif f["type"] == "programs":
                     v = m.get(k) or []
                     vals[k] = ", ".join(pattern_to_name(p) for p in ([v] if isinstance(v, str) else v))
@@ -267,6 +286,19 @@ class SettingsService:
             if k not in values:
                 continue
             v = values[k]
+            if k == "alarm_inputs":
+                old = alarm_inputs_mode(cur.get(k))
+                v = str(v or "")
+                if v == old:
+                    continue                           # unchanged: keep how it is written
+                if v == "custom" or old == "custom":
+                    raise ValueError("Alarm texts from inputs: an own list is set up and changed in config.toml "
+                                     "([[machine.alarm_inputs]], see config.example.toml)")
+                if v == "classic_mill":
+                    new[k] = "classic_mill"
+                else:
+                    new.pop(k, None)
+                continue
             if k in SECRET:
                 if k in clear:
                     new.pop(k, None)

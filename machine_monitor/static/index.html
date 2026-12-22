@@ -56,7 +56,7 @@ input[type=date], input[type=search], select { font: inherit; padding: 5px 8px; 
 .ppanel label { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 6px; }
 @media (max-width: 700px) { .ppanel { grid-template-columns: 1fr; } }
 .updated { color: var(--muted); font-size: 12px; }
-main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 1fr); --gap: 20px; gap: var(--gap); }
 .panel, .row2 > * { min-width: 0; }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
 
@@ -145,6 +145,13 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 #groupTabs button { font: inherit; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
 #groupTabs button:hover { background: var(--grid); }
 #groupTabs button[aria-current] { background: var(--text); color: var(--surface); border-color: var(--text); }
+/* on the summary card: folder tabs, the first one in line with the card's left edge, the chosen one joined to the card */
+#groupTabs.onshop { gap: 4px; margin-bottom: calc(-1 * var(--gap, 16px) - 1px); position: relative; z-index: 2; align-items: flex-end; }
+#groupTabs.onshop button { border-radius: 10px 10px 0 0; border-bottom: none; background: transparent; color: var(--muted); padding: 7px 16px 8px; font-weight: 500; }
+#groupTabs.onshop button:hover { background: var(--surface); color: var(--text); }
+#groupTabs.onshop button[aria-current] { position: relative; background: var(--surface); color: var(--text); border-color: var(--border); font-weight: 650; }
+#groupTabs.onshop button[aria-current]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 3px; background: var(--surface); }
+#groupTabs.onshop + #shop { border-top-left-radius: 0; }
 /* shop-wide summary above the cards (all-machines view) */
 .shop { display: flex; align-items: center; gap: 36px; flex-wrap: wrap; padding: 14px 20px; }
 .shop[hidden] { display: none; }
@@ -305,7 +312,10 @@ main { padding: 20px 24px 40px; display: grid; grid-template-columns: minmax(0, 
 #setDlg td.r { text-align: right; }
 /* machine groups in settings */
 .gpick tbody tr { cursor: pointer; } .gpick tbody tr:hover { background: var(--grid); } .gpick tr[hidden] { display: none; }
-#setDlg .gpick th:first-child { width: 24px; } .gfind { display: flex; gap: 12px; align-items: center; margin: 0 0 8px; }
+#setDlg .gpick th:first-child, #setDlg .gpick th:nth-child(2) { width: 24px; }
+#setDlg .gpick td.ghd { width: 22px; padding-right: 0; } #setDlg .ghandle { cursor: grab; touch-action: none; user-select: none; font-size: 16px; color: var(--muted); padding: 4px; }
+#setDlg .gpick tr.gdrag { background: color-mix(in srgb, var(--text) 8%, transparent); } #setDlg .gpick tr.gdrag .ghandle { cursor: grabbing; }
+#setDlg .gpick td.gmv { white-space: nowrap; } #setDlg .gpick td.gmv .btn { padding: 2px 8px; margin-left: 3px; } .gfind { display: flex; gap: 12px; align-items: center; margin: 0 0 8px; }
 .gbox { border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--bg); } .gbox > .hint { margin: 0 0 10px; }
 .gbox .sgrid { margin: 0 0 12px; } .gscroll { max-height: 300px; overflow-y: auto; }
 #setDlg tr.gon > td { border-bottom: 0; }
@@ -439,7 +449,7 @@ tr.sel { background: var(--grid); }
   header #search { order: 7; flex: 1 1 100%; }
   header .spacer { display: none; }
   .ppanel { position: fixed; left: 8px; right: 8px; top: auto; max-height: 75vh; overflow-y: auto; }
-  main { padding: 12px 10px 32px; gap: 12px; }
+  main { padding: 12px 10px 32px; --gap: 12px; }
   .panel { padding: 12px; border-radius: 10px; }
   .shop { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; padding: 12px 14px; }
   .shop .sk .v { font-size: 22px; }
@@ -763,13 +773,27 @@ function window_() {
 let curGroup = new URLSearchParams(location.search).get("group") || "";
 const groupNow = () => ((overview || {}).groups || []).find((g) => g.id === curGroup);
 const shown = () => { const mf = $("#machineFilter").value, g = groupNow();
-  return overview.machines.filter((m) => (mf ? m.id === mf : !g || g.machines.includes(m.id))); };
+  const l = overview.machines.filter((m) => (mf ? m.id === mf : !g || g.machines.includes(m.id)));
+  return g && !mf ? l.sort((a, b) => g.machines.indexOf(a.id) - g.machines.indexOf(b.id)) : l; };      // a group: in its own order
 // in the numbers of all machines together; in its own group every machine counts
 const counts = (m) => !!groupNow() || !(overview.not_counted || []).includes(m.id);
 function setGroup(id) {
   curGroup = id;
   const url = new URL(location.href); if (id) url.searchParams.set("group", id); else url.searchParams.delete("group");
   history.replaceState(null, "", url);
+}
+// The header dropdown: the groups (the one you are in has value "", the others "g:<id>"), then every machine
+function fillMachineSel() {
+  const sel = $("#machineFilter"), cur = sel.value, gs = overview.groups || [];
+  const sig = JSON.stringify([curGroup, gs.map((g) => [g.id, g.name]), overview.machines.map((m) => [m.id, m.name])]);
+  if (sel.dataset.sig === sig) return;                 // other groups, machines, names or order
+  sel.dataset.sig = sig;
+  const opt = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
+  const ms = overview.machines.map((m) => opt(m.id, m.name)).join("");
+  sel.innerHTML = gs.length
+    ? `<optgroup label="Groups">${[{ id: "", name: "All machines" }, ...gs].map((g) => opt(g.id === curGroup ? "" : "g:" + g.id, g.name)).join("")}</optgroup><optgroup label="Machines">${ms}</optgroup>`
+    : opt("", "All machines") + ms;
+  sel.value = cur.startsWith("g:") ? "" : cur;
 }
 function renderGroupTabs() {
   const gs = overview.groups || [], el = $("#groupTabs");
@@ -781,7 +805,7 @@ function renderGroupTabs() {
   el.innerHTML = [{ id: "", name: "All machines" }, ...gs].map((g) =>
     `<button type="button" data-g="${esc(g.id)}" ${g.id === curGroup ? 'aria-current="true"' : ""}>${esc(g.name)}</button>`).join("");
   const name = (groupNow() || { name: "All machines" }).name;
-  $("#allBack").textContent = "← " + name; $("#machineFilter").options[0].textContent = name;
+  $("#allBack").textContent = "← " + name; fillMachineSel();
 }
 $("#groupTabs").onclick = (e) => {
   const b = e.target.closest("[data-g]"); if (!b || b.dataset.g === curGroup) return;
@@ -846,7 +870,7 @@ function renderShop(ms, mf) {
       <div class="v">${pOn}%</div><div class="l">Running · of powered-on time</div></div>`;
   const hTile = (main) => `<div class="sk${main ? " main" : ""}" title="Sum of the running time. ${who}."><div class="v">${(run / 3600).toFixed(1)} <small>h</small></div><div class="l">Running hours</div></div>`;
   el.innerHTML = `
-    <div class="ttl">${esc(g ? g.name : "All machines")}<small>${esc(lbl)}${out ? ` · ${out} not counted` : ""}</small></div>
+    <div class="ttl">${(overview.groups || []).length ? "" : "All machines"}<small>${esc(lbl)}${out ? ` · ${out} not counted` : ""}</small></div>
     ${runHours ? hTile(true) + pctTile(false) : pctTile(true) + hTile(false)}
     <div class="sk"><div class="v">${parts}</div><div class="l">Parts${aborted ? ` · ${aborted} aborted` : ""}</div></div>
     <div class="sk" title="Machines running at this moment"><div class="v">${now} <small>/ ${ms.length}</small></div><div class="l">Running now</div></div>
@@ -970,6 +994,7 @@ function renderCards() {
   renderGroupTabs();
   const ms = shown();
   renderShop(ms, mf);
+  $("#groupTabs").classList.toggle("onshop", !$("#groupTabs").hidden && !$("#shop").hidden);   // joined to the summary card under it
   $("#cards").innerHTML = ms.map((m) => {
     const L = m.live || {};
     const st = m.stale ? "OFFLINE" : (L.state || "OFFLINE");
@@ -2268,11 +2293,7 @@ async function refreshLive() {
   const sig = overview.machines.map((m) => m.id + ":" + ((m.live || {}).cycle_start || 0)).join(",");
   const cycleChanged = lastCycleSig !== null && sig !== lastCycleSig;
   lastCycleSig = sig;
-  const sel = $("#machineFilter"), cur = sel.value;
-  if (sel.options.length - 1 !== overview.machines.length) {
-    sel.innerHTML = `<option value="">${esc((groupNow() || { name: "All machines" }).name)}</option>` + overview.machines.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
-    sel.value = cur;
-  }
+  fillMachineSel();
   renderCards();
   renderDetail(lastProgs);
   loadAlarms();
@@ -2373,6 +2394,8 @@ document.querySelectorAll("#ranges button").forEach((b) => b.onclick = () => { s
 { const p0 = new URLSearchParams(location.search).get("period"), got = p0 && perParse(p0);
   setPeriod(got && got.range ? got.range : "today", got && got.per); }
 $("#machineFilter").onchange = () => {
+  const v = $("#machineFilter").value;
+  if (v.startsWith("g:")) { setGroup(v.slice(2)); fillMachineSel(); renderCards(); renderTimeline(); }   // a group picked in the dropdown = its tab
   $("#almActive").innerHTML = ""; $("#almBody").innerHTML = ""; almOpen = false;
   $("#plcStatus").innerHTML = ""; $("#plcPw").value = "";
   const url = new URL(location.href);
@@ -2490,7 +2513,8 @@ async function saveAll() {
 }
 function goSettings(cat) { if (bringBack(cat)) return; putAside(cat); SET.cat = cat; renderNav(); return SETCATS.find((c) => c.key === cat).show(); }
 function openSettings() {
-  if (!$("#setDlg").open) $("#setDlg").showModal();
+  // the dialog never shows what it held before (e.g. of a login that has ended): empty until this page draws it
+  if (!$("#setDlg").open) { blankSettings(); $("#setDlg").showModal(); }
   return SET.token ? goSettings(SET.cat) : showLogin();
 }
 async function loadMachines() {
@@ -2544,7 +2568,8 @@ function showList() {
   setBody.querySelectorAll("[data-new]").forEach((b) => b.onclick = () => bringBack(b.dataset.new));
   setBody.querySelectorAll("[data-undo]").forEach((b) => b.onclick = () => { SET.kept.delete(b.dataset.undo); loadMachines(); });
   $("#sAdd").onclick = () => {
-    const used = [...ms.map((m) => m.id), ...news.map((p) => p.body.id)];
+    // also IDs with history (a removed machine): a new machine with that ID would take over its parts, records and groups
+    const used = [...ms.map((m) => m.id), ...news.map((p) => p.body.id), ...(SET.data.history || []).map((h) => h.id)];
     let n = ms.length + 1; while (used.includes("m" + n)) n++;
     showEdit({ id: "m" + n, key: "new:" + Date.now(), control: "fanuc", values: {}, wait: [], other: [], isNew: true });
   };
@@ -2558,37 +2583,66 @@ async function showGroups() {
   try { d = await sapi("api/groups"); if (!here()) return; }
   catch (e) { if (!here()) return; if (e.login) return showLogin(); setBody.innerHTML = `<p class="smsg err">${esc(e.message)}</p>`; return; }
   if (!d.available) { setBody.innerHTML = `<p class="hint">Not available on this monitor.</p>`; return; }
-  const ms = [...d.machines].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const known = (ids) => ms.filter((m) => ids.includes(m.id)).map((m) => m.id), names = (ids) => ms.filter((m) => ids.includes(m.id)).map((m) => m.name);
+  const ms = d.machines;                                            // in the order of config.toml
+  const byId = new Map(ms.map((m) => [m.id, m])), az = (a, b) => byId.get(a).name.localeCompare(byId.get(b).name, undefined, { numeric: true });
+  // known(): the IDs that are machines now, in the order given (the order of a group is the order of its tab)
+  const known = (ids) => ids.filter((id) => byId.has(id)), names = (ids) => known(ids).map((id) => byId.get(id).name);
   // machines that are no longer in the monitor aren't shown, but stay as they are: their history still counts, and they can come back
   const gone = (ids) => ids.filter((id) => !ms.some((m) => m.id === id));
   const load = (g) => ({ id: g.id, name: g.name, machines: known(g.machines), gone: gone(g.machines) }), sig = (g) => JSON.stringify([g.name.trim(), known(g.machines)]);
   let off = known(d.not_counted);                                   // not counted in All machines
-  const groups = d.groups.map(load), was = new Map(groups.map((g) => [g.id, sig(g)])), offWas = String(off);
+  // the order of All machines: as chosen, then the others in the order of config.toml (that's how the dashboard shows them)
+  const orderOf = () => [...known(d.order || []), ...ms.map((m) => m.id).filter((id) => !(d.order || []).includes(id))];
+  let order = orderOf();
+  const groups = d.groups.map(load), was = new Map(groups.map((g) => [g.id, sig(g)])), offWas = String(off), orderWas = String(order);
+  const allChanged = () => String(known(off).sort()) !== String([...offWas.split(",")].filter(Boolean).sort()) || String(order) !== orderWas;
   const isChanged = (g) => was.get(g.id) !== sig(g), blank = (g) => !g.id && !g.name.trim() && !g.machines.length;
   const few = (l) => esc(l.slice(0, 5).join(", ")) + (l.length > 5 ? ` <span class="hint">and ${l.length - 5} more</span>` : "");
   let open = null;                                                  // the row that is being edited: "all", a group or null
   const rows = () => ["all", ...groups];
-  const settle = () => { page.dirty = groups.some((g) => isChanged(g) && !blank(g)) || String(known(off)) !== offWas; mark(); };
+  const settle = () => { page.dirty = groups.some((g) => isChanged(g) && !blank(g)) || allChanged(); mark(); };
   const btn = (what, text, more) => `<button type="button" class="btn sec" data-do="${what}" ${more || ""}>${text}</button>`;
   const cells = (g) => {
-    const all = g === "all", ch = all ? String(known(off)) !== offWas : isChanged(g);
+    const all = g === "all", ch = all ? allChanged() : isChanged(g);
     return `<td><b>${all ? "All machines" : esc(g.name.trim() || "(no name)")}</b>${ch ? `<span class="chgd">not saved yet</span>` : ""}</td>
       <td>${all ? (off.length ? `Not counted: ${few(names(off))}` : "Every machine counts") : few(names(g.machines)) || `<span class="hint">No machines yet</span>`}</td>
       <td class="r">${[ch && (all || g.id) ? btn("undo", "Undo") : "", all ? "" : btn("remove", "Remove"),
         btn("edit", g === open ? "Done" : "Edit", `aria-expanded="${g === open}"`)].join(" ")}</td>`;
   };
-  const box = (g) => {
-    const all = g === "all", on = (id) => (all ? !off.includes(id) : g.machines.includes(id));
+  // the rows of the list under Edit: in the order of the tab (a group: its machines first, then the others A-Z), with a
+  // handle to drag and arrows to move a machine that is in the tab
+  const listOf = (g) => g === "all" ? order : [...g.machines, ...ms.map((m) => m.id).filter((id) => !g.machines.includes(id)).sort(az)];
+  const inTab = (g, id) => g === "all" || g.machines.includes(id);
+  const pickRows = (g) => {
+    const all = g === "all", on = (id) => (all ? !off.includes(id) : g.machines.includes(id)), l = listOf(g);
     const also = (id) => groups.filter((x) => x !== g && x.machines.includes(id)).map((x) => x.name).join(", ");
+    const tab = l.filter((id) => inTab(g, id));
+    return l.map((id) => { const m = byId.get(id), t = inTab(g, id), i = tab.indexOf(id);
+      return `<tr data-id="${esc(id)}" class="${t ? "gmove" : ""}"><td class="ghd">${t ? `<span class="ghandle" title="Drag to change the order" aria-hidden="true">⠿</span>` : ""}</td>
+        <td><input type="checkbox" value="${esc(id)}" aria-label="${esc(m.name)}" ${on(id) ? "checked" : ""}></td><td><b>${esc(m.name)}</b> <span class="hint">${esc(id)}</span></td>
+        <td>${esc(String(m.control || "").toUpperCase())}</td><td class="also">${esc(also(id))}</td>
+        <td class="r gmv">${t ? `<button type="button" class="btn sec" data-mv="-1" aria-label="${esc(m.name)} up" ${i === 0 ? "disabled" : ""}>↑</button><button type="button" class="btn sec" data-mv="1" aria-label="${esc(m.name)} down" ${i === tab.length - 1 ? "disabled" : ""}>↓</button>` : ""}</td></tr>`; }).join("")
+      || `<tr><td colspan="6" class="hint">No machines yet.</td></tr>`;
+  };
+  const box = (g) => {
+    const all = g === "all";
     return `<div class="gbox">${all ? `<p class="hint">Ticked machines count in the running time, parts and week record of all machines together. Untick a machine you only want to see,
         for example a 3D printer. It stays on the dashboard and still counts in its own groups.</p>`
         : `<div class="sgrid"><label for="gName">Name</label><div><input type="text" id="gName" maxlength="40" placeholder="For example Mills" value="${esc(g.name)}"></div></div>`}
+      <p class="hint" style="margin:6px 0 8px">The order is the order on the dashboard${all ? "" : " in this tab"}: drag a machine by <b>⠿</b> or use ↑ ↓.</p>
       <div class="gfind">${ms.length > 8 ? `<input type="search" id="gFind" placeholder="Search a machine" aria-label="Search a machine">` : ""}<span class="hint" id="gNum"></span></div>
-      <div class="gscroll"><table class="gpick"><thead><tr><th></th><th>Machine</th><th>Control</th><th class="also">${all ? "Groups" : "Also in"}</th></tr></thead><tbody>${ms.map((m) =>
-        `<tr><td><input type="checkbox" value="${esc(m.id)}" aria-label="${esc(m.name)}" ${on(m.id) ? "checked" : ""}></td><td><b>${esc(m.name)}</b> <span class="hint">${esc(m.id)}</span></td>
-          <td>${esc(String(m.control || "").toUpperCase())}</td><td class="also">${esc(also(m.id))}</td></tr>`).join("") || `<tr><td colspan="4" class="hint">No machines yet.</td></tr>`}</tbody></table></div></div>`;
+      <div class="gscroll"><table class="gpick"><thead><tr><th></th><th></th><th>Machine</th><th>Control</th><th class="also">${all ? "Groups" : "Also in"}</th><th></th></tr></thead><tbody id="gPick">${pickRows(g)}</tbody></table></div></div>`;
   };
+  // the list again (after a move or a tick), keeping where it was scrolled to
+  const redrawPick = (focus) => {
+    const sc = setBody.querySelector(".gscroll"), y = sc ? sc.scrollTop : 0;
+    $("#gPick").innerHTML = pickRows(open); if (sc) sc.scrollTop = y;
+    if (focus) $("#gPick").querySelector(`tr[data-id="${CSS.escape(focus.id)}"] [data-mv="${focus.dir}"]:not([disabled])`)?.focus({ preventScroll: true });
+  };
+  // a new order for the machines in the tab of the open row (All machines or a group)
+  const setTab = (ids) => { if (open === "all") order = ids; else open.machines = ids; refresh(); };
+  const tabNow = () => listOf(open).filter((id) => inTab(open, id));
+  const searching = () => !!($("#gFind") && $("#gFind").value.trim());
   // the row of the open group while it is being edited (the list under it stays as it is)
   const refresh = () => {
     $("#gNum").textContent = open === "all" ? `${ms.length - off.length} of ${ms.length} count` : `${open.machines.length} of ${ms.length} chosen`;
@@ -2604,6 +2658,14 @@ async function showGroups() {
     if (open) { refresh(); setBody.querySelector(".gopen").scrollIntoView({ block: "nearest" }); }
     const t = $("#gRows");
     t.onclick = (e) => {
+      const mv = e.target.closest("[data-mv]");
+      if (mv) {                                   // one place up or down among the machines in the tab
+        if (searching()) return setMsg("Clear the search to change the order.", "err");
+        const id = mv.closest("tr").dataset.id, l = tabNow(), i = l.indexOf(id), j = i + +mv.dataset.mv;
+        if (j < 0 || j >= l.length) return;
+        l.splice(i, 1); l.splice(j, 0, id); setTab(l); redrawPick({ id, dir: mv.dataset.mv }); return;
+      }
+      if (e.target.closest(".ghandle")) return;
       const b = e.target.closest("[data-do]"), r = e.target.closest(".gpick tbody tr");
       if (r && e.target.type !== "checkbox") return r.querySelector("input")?.click();      // the whole row
       if (!b) return;
@@ -2611,7 +2673,7 @@ async function showGroups() {
       setMsg("");
       if (what === "edit") open = open === g ? null : g;
       else if (what === "remove") return remove(g);
-      else if (g === "all") off = known(d.not_counted);
+      else if (g === "all") { off = known(d.not_counted); order = orderOf(); }
       else { const o = load(d.groups.find((x) => x.id === g.id)); groups[i - 1] = o; if (open === g) open = o; }
       draw(); setBody.querySelector(`[data-i="${i}"] [data-do="${what === "edit" ? "edit" : "undo"}"]`)?.focus({ preventScroll: true });
     };
@@ -2620,7 +2682,30 @@ async function showGroups() {
       if (x.id === "gFind") { const q = x.value.trim().toLowerCase(); t.querySelectorAll(".gpick tbody tr").forEach((r) => { r.hidden = !r.textContent.toLowerCase().includes(q); }); return; }
       const put = (l, yes) => [...l.filter((id) => id !== x.value), ...(yes ? [x.value] : [])];
       if (x.id === "gName") open.name = x.value; else if (open === "all") off = put(off, !x.checked); else open.machines = put(open.machines, x.checked);
-      setMsg(""); refresh(); };
+      setMsg(""); refresh();
+      if (x.type === "checkbox" && open !== "all") redrawPick();   // a ticked machine joins the end of the tab, an unticked one leaves it
+    };
+    // drag by the handle (mouse, finger or pen): the row follows the pointer among the machines in the tab
+    t.onpointerdown = (e) => {
+      const h = e.target.closest(".ghandle"); if (!h) return;
+      if (searching()) return setMsg("Clear the search to change the order.", "err");
+      e.preventDefault();
+      const row = h.closest("tr"), body = $("#gPick"); row.classList.add("gdrag");
+      // on the document, not the handle: moving the row in the list would end a pointer capture on it
+      const move = (ev) => {
+        const rows = [...body.querySelectorAll("tr.gmove")].filter((r) => r !== row);
+        const after = rows.find((r) => { const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+        if (after) body.insertBefore(row, after); else (rows.length ? rows[rows.length - 1].after(row) : null);
+        const sc = setBody.querySelector(".gscroll"), b = sc.getBoundingClientRect();      // scroll at the edges
+        if (ev.clientY < b.top + 24) sc.scrollTop -= 12; else if (ev.clientY > b.bottom - 24) sc.scrollTop += 12;
+      };
+      const up = () => {
+        document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", up);
+        row.classList.remove("gdrag");
+        setTab([...body.querySelectorAll("tr.gmove")].map((r) => r.dataset.id)); redrawPick();
+      };
+      document.addEventListener("pointermove", move); document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
+    };
   }
   // at once, after asking. Changes in other groups that aren't saved yet stay that way: what is stored now is sent back without this group.
   async function remove(g) {
@@ -2630,7 +2715,7 @@ async function showGroups() {
       try {
         await busy("Removing …", async () => {
           const now = await sapi("api/groups");
-          const r = await sapi("api/settings/groups", { groups: now.groups.filter((x) => x.id !== g.id), not_counted: now.not_counted, rev: now.rev });
+          const r = await sapi("api/settings/groups", { groups: now.groups.filter((x) => x.id !== g.id), not_counted: now.not_counted, order: now.order, rev: now.rev });
           if (now.rev === d.rev) d.rev = r.rev;       // else somebody else changed the groups too: Save will say so
         });
         refreshAll();
@@ -2645,7 +2730,7 @@ async function showGroups() {
   draw();
   canSave({ path: "api/settings/groups",
     read: () => ({ groups: groups.filter((g) => !blank(g)).map((g) => ({ id: g.id, name: g.name, machines: [...g.machines, ...(g.gone || [])] })),
-      not_counted: [...off, ...gone(d.not_counted)], rev: d.rev }),
+      not_counted: [...off, ...gone(d.not_counted)], order: [...order, ...gone(d.order || [])], rev: d.rev }),
     // changed in another window: saving would undo that
     refused: (e) => { if (!/another window/.test(e.message) || $("#gNew")) return;
       $("#gAdd").insertAdjacentHTML("afterend", ` <button type="button" class="btn sec" id="gNew" title="Changes on this page that aren't saved are lost">Load the newest groups</button>`);
@@ -2773,12 +2858,12 @@ function showEdit(m, wasChanged = false) {
   const here = setPage(m.key || "machine:" + m.id, m.isNew ? "Add machine" : `Edit ${m.values.name || m.id}`);
   const fields = SET.data.fields.filter((f) => !f.controls || f.controls.includes(m.control));
   if (m.isNew) fields.forEach((f) => { if (f.new_value != null && m.values[f.key] == null) m.values[f.key] = f.new_value; });
-  const main = fields.filter((f) => ["name", "host", "protocol", "port", "enabled", "username", "password", "security", "serial", "access_code"].includes(f.key));
+  const main = fields.filter((f) => ["name", "host", "protocol", "port", "alarm_inputs", "enabled", "username", "password", "security", "serial", "access_code"].includes(f.key));
   const warm = fields.filter((f) => f.key === "warmup_programs");
   const opal = fields.filter((f) => f.key === "operator_alarms");
   const more = fields.filter((f) => !main.includes(f) && !warm.includes(f) && !opal.includes(f));
   setBody.innerHTML = `<div class="sgrid">
-      <label for="sId">ID</label><div>${m.isNew ? `<input type="text" id="sId" value="${esc(m.id)}"><div class="shelp">Short and fixed - the history is stored under it (e.g. m14)</div>` : `<div class="chk"><b>${esc(m.id)}</b></div>`}</div>
+      <label for="sId">ID</label><div>${m.isNew ? `<input type="text" id="sId" value="${esc(m.id)}"><div class="shelp" id="sIdHelp">Short and fixed - the history is stored under it (e.g. m14)</div>` : `<div class="chk"><b>${esc(m.id)}</b></div>`}</div>
       <label for="sCtl">Control</label><div><select id="sCtl">${SET.data.controls.map((c) => `<option value="${esc(c.id)}" ${c.id === m.control ? "selected" : ""}>${esc(c.label)}</option>`).join("")}
         ${SET.data.controls.some((c) => c.id === m.control) ? "" : `<option value="${esc(m.control)}" selected>${esc(String(m.control).toUpperCase())}</option>`}</select></div>
       ${main.map((f) => fieldHtml(f, m)).join("")}</div>
@@ -2795,6 +2880,12 @@ function showEdit(m, wasChanged = false) {
     <div class="sgrid">${more.map((f) => fieldHtml(f, m)).join("")}</div>
     ${m.other && m.other.length ? `<p class="hint">Also set in ${esc(SET.data.config)} (change there): ${m.other.map(esc).join(", ")}</p>` : ""}
     <div id="sOut"></div>`;
+  if (m.isNew) {        // an ID that has history: the new machine would take over that machine's parts, records and groups
+    const idHelp = () => { const h = (SET.data.history || []).find((x) => x.id === $("#sId").value.trim());
+      $("#sIdHelp").innerHTML = h ? `<b>This ID has history</b> (${esc(h.name || h.id)}): this machine would take over its parts, records and groups. Pick another ID unless it's the same machine coming back.`
+        : "Short and fixed - the history is stored under it (e.g. m14)"; };
+    $("#sId").addEventListener("input", idHelp); idHelp();
+  }
   $("#setActs").innerHTML = `<button type="button" class="btn sec" id="sBack">Back</button><button type="button" class="btn sec" id="sTest">Test connection</button>${
     m.isNew ? "" : `<button type="button" class="btn danger" id="sDel">Remove machine</button>`}`;
   const keep = () => { const { vals } = readFields(m); Object.assign(m.values, vals); m.wait = readWait(); if (m.isNew) m.id = $("#sId").value.trim(); };
@@ -2832,6 +2923,11 @@ $("#setSave").onclick = saveAll;
 const onEsc = (d, close) => d.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); if (!e.repeat) close(); } });
 onEsc($("#setDlg"), closeSettings); onEsc($("#xDlg"), () => $("#xDlg").close("cancel"));
 $("#setDlg").addEventListener("cancel", (e) => { e.preventDefault(); closeSettings(); });
+$("#setDlg").addEventListener("close", blankSettings);      // nothing of Settings stays in the page while it's closed
+function blankSettings() {
+  if (changedPages().length) return;           // unsaved work (never after Close/Log out: they ask first) stays as it is
+  SET.page = {}; setBody.replaceChildren(); $("#setActs").replaceChildren(); setMsg("");
+}
 setBody.addEventListener("input", changed);
 addEventListener("beforeunload", (e) => { if (changedPages().length) e.preventDefault(); });
 setInterval(refreshLive, 3000);

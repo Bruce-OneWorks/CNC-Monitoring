@@ -248,12 +248,17 @@ both *Mills* and *Lathes*.
 
 <img src="images/machine-groups.png" alt="The dashboard with a tab for every group" width="900">
 
-Every group gets a tab above the dashboard. It shows only those machines, with their own running time, parts and week record. The timeline,
-tables and search follow the tab too.
+Every group gets a tab on top of the summary bar. It shows only those machines, with their own running time, parts and week record. The timeline,
+tables and search follow the tab too. The machine dropdown at the top lists the groups as well, above the machines: picking a group there is
+the same as clicking its tab.
 
 **See a machine without counting it.** Click **Edit** at *All machines* and untick it, for example a 3D printer. Its card stays on
 the dashboard with *Not counted* on it, but it's left out of the numbers of all machines together, also for the past. In its own groups it
 does count.
+
+**Put the machines in your own order.** Click **Edit** at *All machines* or at a group: the list is in the order of that tab. Drag a
+machine by **⠿**, or use **↑ ↓**, and click **Save**. The cards, the timeline and the machine list follow it. Each group has its own
+order. Without a chosen order the machines are in the order of ⚙ Settings → Machines, and a new machine goes to the end.
 
 ## Waiting for a robot or an operator
 
@@ -286,6 +291,16 @@ really runs.
 On FANUC the monitor follows the part counter of the control; it has to count on M30. Other controls count
 when the program finishes. Aborted programs are not counted as parts. See the
 [Technical reference](TECHNICAL.md#how-startend-is-detected-sub-programs-and-m-code-macros).
+
+**A Haas in alarm only shows *Alarm (no text available)*.**
+On a Haas NGC, choose the MTConnect connection (⚙ Settings → the machine → *Connection*): that gives the control's own
+alarm texts. A classic Haas on Setting 143 has no alarm texts. It can name the common ones (E-stop, door open, low air,
+low lube) from its inputs: set *Alarm texts from inputs* to *Classic mill list*, after checking with `--probe` that
+those inputs mean that on your machine. Haas doesn't document them per model, and on a lathe they can differ.
+
+**A classic Haas running from USB shows the wrong program.**
+The part is named after the program that runs. After a *restart halfway through* a USB program, the control only
+reports the program selected in memory. Don't leave the warm-up program selected while production runs from USB.
 
 **Can the monitor damage something on the machine?**
 It only reads. The one exception is sending programs, which you switch on per machine and which asks before
