@@ -46,6 +46,28 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(len(cyc), 1)
         self.assertEqual((cyc[0].program, cyc[0].parts), ("O1234", 1))
 
+    def test_warmup_program_matches_o_number_padding_and_extension(self):
+        for pat in (r"^O?2020$", r"^O?02020$", r"^O?0*2020(\.nc)?$"):
+            for prog in ("O2020", "O02020", "O002020", "O02020.nc"):
+                e = CycleEngine("m", EngineConfig(warmup_programs=[pat]))
+                cyc, t = run(e, [
+                    (2, dict(exec_state=I, main_program=prog, part_count=1)),
+                    (10, dict(exec_state=R, main_program=prog, current_program=prog, part_count=1)),
+                ])
+                self.assertEqual(cyc, [], f"{pat} did not skip {prog}")
+                self.assertIsNone(e.cycle, f"{pat} opened a cycle for {prog}")
+                self.assertEqual(e.raw_state.value, "WARMUP", f"{pat} did not classify {prog} as WARMUP")
+            for other in ("O12020", "O20201"):
+                e = CycleEngine("m", EngineConfig(warmup_programs=[pat]))
+                cyc, _ = run(e, [
+                    (2, dict(exec_state=I, main_program=other, part_count=1)),
+                    (10, dict(exec_state=R, main_program=other, current_program=other, part_count=1)),
+                    (1, dict(exec_state=R, main_program=other, current_program=other, part_count=2)),
+                    (10, dict(exec_state=I, main_program=other, part_count=2)),
+                ])
+                self.assertEqual(len(cyc), 1, f"{pat} should not suppress {other}")
+                self.assertEqual((cyc[0].program, cyc[0].parts), (other, 1))
+
     def test_fanuc_macro_does_not_split_cycle(self):
         e = CycleEngine("m")
         cyc, _ = run(e, [
