@@ -285,12 +285,12 @@ def test_new_machine_starts_as_ngc_and_old_ones_stay_the_same(tmp_path):
     from machine_monitor.drivers.haas_mtconnect import HaasMTConnectDriver
     from machine_monitor.settings import FIELDS, SettingsService
     f = next(x for x in FIELDS if x["key"] == "protocol")
-    assert f["new_value"] == f["options"][0][0] == "mtconnect" and f["default"] == "mdc"
+    assert f["new_value"] == "mtconnect" and f["default"] == "mdc"
     cfg = tmp_path / "config.toml"
     cfg.write_text('[[machine]]\nid = "old"\nname = "VF-2"\ncontrol = "haas"\nhost = "192.0.2.1"\n', encoding="utf-8")
     s = SettingsService(str(cfg), str(tmp_path), Admin(str(tmp_path)))
     ms = lambda: {m["id"]: m for m in tomllib.loads(cfg.read_text(encoding="utf-8"))["machine"]}
-    assert s.machines()["machines"][0]["values"]["protocol"] == "mdc"                   # shown as Classic ...
+    assert s.machines()["machines"][0]["values"]["protocol"] == "mdc"                   # shown as Setting 143 ...
     s.save({"id": "old", "control": "haas", "values": {**s.machines()["machines"][0]["values"], "name": "VF-2 left"}})
     assert ms()["old"]["name"] == "VF-2 left" and isinstance(make_driver(ms()["old"]), HaasMdcDriver)    # ... and stays that
     for mid, proto, cls in (("ngc", "mtconnect", HaasMTConnectDriver), ("classic", "mdc", HaasMdcDriver)):

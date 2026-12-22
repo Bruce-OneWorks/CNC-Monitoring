@@ -41,15 +41,16 @@ FIELDS = [
                   "bambu": "Printer IP address on your local network (shown on the printer's network / WLAN screen)."}},
     # "default" is what a machine without this key in config.toml has always been; "new_value" is only what the form
     # starts with for a new machine (and is then written), so machines that were already there don't change
-    {"key": "protocol", "label": "Haas control", "type": "select", "controls": ["haas"], "default": "mdc", "new_value": "mtconnect",
-     "options": [["mtconnect", "NGC - Next Generation Control (MTConnect)"],
-                 ["mdc", "Classic, before NGC (Setting 143)"]],
-     "help": "NGC (machines from about 2017): switch it on at the control with Settings > Network > MTConnect. Gives the state, "
-             "part counter, program, tool and alarm texts. Classic: switch on Setting 143; no alarm texts from the control, and only one program "
-             "may connect to it at a time. An NGC without MTConnect also works with Setting 143, but after a network drop it can "
-             "stop answering until Setting 143 is set to 0 and back."},
+    {"key": "protocol", "label": "Connection", "type": "select", "controls": ["haas"], "default": "mdc", "new_value": "mtconnect",
+     "options": [["mtconnect", "MTConnect (NGC built-in agent) - port 8082"],
+                 ["mdc", "Machine Data Collection (Setting 143) - port 5051"]],
+     "help": "NGC: choose MTConnect (Settings > Network > MTConnect on) - state, part counter, program, tool and alarm "
+             "texts, and it survives network drops.\n"
+             "Classic control: choose Setting 143, only one program may connect to it at a time, and after a network drop "
+             "it can stop answering until Setting 143 is set to 0 and back. Alarm texts only with alarm_inputs in "
+             "config.toml (see config.example.toml). Leave the port empty unless Setting 143 has another port."},
     {"key": "port", "label": "Port", "type": "int", "controls": REAL, "help": "Empty = the control's usual port",
-     "help_for": {"haas": "Empty = 8082 for an NGC (MTConnect), 5051 for a classic control (Setting 143)"}},
+     "help_for": {"haas": "Empty = 5051 (Setting 143) or 8082 (MTConnect), whichever connection is chosen"}},
     {"key": "enabled", "label": "Monitor this machine", "type": "bool", "default": True},
     {"key": "channel", "label": "NC channel", "type": "int", "controls": ["dmgmdc"], "default": 1,
      "help": "Which NC channel to read (default 1). Only for multi-channel machines."},
@@ -498,9 +499,8 @@ def haas_port_hint(m: dict) -> str:
         return ""
     mtc = str(m.get("protocol") or "mdc").lower() == "mtconnect"
     if not mtc and (port == 8082 or 9090 <= port <= 9999):
-        return (f"Port {port} is not the Setting 143 port: 8082 is the MTConnect agent of an NGC (choose Haas "
-                "control: NGC), 9090-9999 are used by the control. Leave the port empty for 5051.")
+        return (f"Port {port} is not the Setting 143 port: 8082 is the Haas MTConnect agent (choose Connection: "
+                "MTConnect), 9090-9999 are used by the control. Leave the port empty for 5051.")
     if mtc and port and port != 8082:
-        return (f"An NGC answers on port 8082 (MTConnect) - leave the port empty (port {port} is set). "
-                "For Setting 143 choose Haas control: Classic.")
+        return f"The Haas MTConnect agent is on port 8082 - leave the port empty (port {port} is set)."
     return ""
