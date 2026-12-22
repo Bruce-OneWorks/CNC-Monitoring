@@ -43,8 +43,12 @@ Verified on a VF-3SS, NGC 100.22 (2026-12-10, docs/HAAS_TEST_PLAN.md):
 - A Reset pressed while Single Block is on leaves Q500 on SINGLE BLOCK STOP until the next Reset or start.
   Macro #3024 (last cycle time) changes at every program end (M30 and Reset): after such a change, SINGLE BLOCK
   STOP means idle until the part timer moves again.
-- No alarm number or text: no Q-command or macro variable (#1000-#9999 checked) has it. The NGC's built-in
-  MTConnect agent (protocol = "mtconnect") gives alarm texts - see haas_mtconnect.py.
+- No native alarm number or text: no Q-command or macro variable holds the control's alarm code (the NGC's
+  built-in MTConnect agent, protocol = "mtconnect", gives alarm texts - see haas_mtconnect.py). Optional, only
+  when configured (alarm_inputs = "classic_mill" or an own list; Classic controls - an NGC doesn't answer
+  #1000-#1063): on ALARM ON, alarm texts from discrete inputs compared against their healthy baseline
+  (auto-captured while idle/running), and/or a user #3000 staging macro (alarm_macro); "Alarm (no text
+  available)" when nothing matches. Off by default: Haas doesn't document the inputs per model.
 - Only ONE client at a time: a second connection is accepted, but the two then get each other's answers.
 - After a network drop the control can stop answering (still accepts the connection, never answers, not even
   Q100) until Setting 143 is set to 0 and back. Reset doesn't help. connect() says so.
@@ -64,6 +68,32 @@ PROBE_QUERIES = ("Q100", "Q101", "Q102", "Q104", "Q200", "Q201", "Q300", "Q301",
                  "Q500", "Q600 3023", "Q600 3024", "Q600 4115")
 PART_TIMER, LAST_CYCLE, LAST_O = 3023, 3024, 4115      # macro variables read every poll (NGC)
 STOP_AFTER_S = 2.0          # BUSY with the part timer standing still this long = stopped at M00/M01/#3006
+
+# Common Haas Classic Mill / Mini Mill discrete input fault signals (#1000-#1063 = Diagnostics INPUTS 1-2).
+# Polarity varies by machine/wiring (often normally-closed), so the driver compares against the healthy baseline.
+DEFAULT_ALARM_INPUTS = (
+    (1007, "#1007", "Emergency stop"),
+    (1008, "#1008", "Door open / safety interlock"),
+    (1010, "#1010", "Over voltage / power supply fault"),
+    (1011, "#1011", "Low air pressure"),
+    (1012, "#1012", "Low lube pressure"),
+    (1013, "#1013", "Regen overheat"),
+    (1028, "#1028", "Ground fault"),
+    (1031, "#1031", "Conveyor overcurrent"),
+)
+# Complementary switch pairs: fault when both switches read the same state (e.g. both 0 = stuck mid-stroke).
+DEFAULT_ALARM_PAIRS = (
+    (1000, 1001, "#1000/#1001", "Tool changer fault (in/out switches)"),
+    (1014, 1015, "#1014/#1015", "Draw bar fault (open/closed switches)"),
+)
+PROBE_INPUT_RANGE = range(1000, 1032)                  # Diagnostics INPUTS 1 page (#1000-#1031)
+PROBE_INPUT_HINTS = {
+    1000: "Tool changer in",
+    1001: "Tool changer out",
+    1014: "Draw bar open",
+    1015: "Draw bar closed",
+    **{var: text for var, _code, text in DEFAULT_ALARM_INPUTS},
+}
 
 
 class QUnknown(DriverError):
@@ -121,6 +151,93 @@ def parse_q600(fields: list[str], var: int) -> float | None:
         return float(raw)
     except ValueError:
         return None
+
+
+def _to_bit(val: float | None) -> int | None:
+    """Return 0 or 1 when val represents a discrete binary input, else None."""
+    if val is None:
+        return None
+    if abs(val) < 1e-6:
+        return 0
+    if abs(val - 1.0) < 1e-6:
+        return 1
+    return None
+
+
+def _is_forbidden_macro(var: int) -> bool:
+    """Variables verified on an NGC to make the control close the Setting 143 TCP connection."""
+    return 5031 <= var <= 5036 or 6000 <= var <= 6249
+
+
+def _load_alarm_config(cfg: dict) -> tuple[list[dict], list[dict], int | None, dict[str, str], bool]:
+    """Parse alarm_inputs, alarm_macro and alarm_macro_texts from a machine config dict."""
+    alarm_macro = None
+    raw_macro = cfg.get("alarm_macro")
+    if raw_macro not in (None, False, "", 0):
+        try:
+            mv = int(raw_macro)
+            if mv > 0 and not _is_forbidden_macro(mv):
+                alarm_macro = mv
+        except (TypeError, ValueError):
+            pass
+
+    raw_texts = cfg.get("alarm_macro_texts")
+    alarm_macro_texts = {str(k): str(v) for k, v in raw_texts.items()} if isinstance(raw_texts, dict) else {}
+
+    singles: list[dict] = []
+    pairs: list[dict] = []
+    raw_inputs = cfg.get("alarm_inputs")
+    if raw_inputs is True or (isinstance(raw_inputs, str) and raw_inputs.strip().lower() == "classic_mill"):
+        # the built-in Classic mill mapping - opt-in: the inputs differ per model (mill / lathe, Classic / NGC)
+        raw_inputs = None
+        inputs_enabled = True
+        singles = [{"var": var, "code": code, "text": text, "normal": None}
+                   for var, code, text in DEFAULT_ALARM_INPUTS]
+        pairs = [{"vars": (v0, v1), "code": code, "text": text, "explicit": False}
+                 for v0, v1, code, text in DEFAULT_ALARM_PAIRS]
+    elif isinstance(raw_inputs, list):
+        inputs_enabled = True
+        for item in raw_inputs:
+            if not isinstance(item, dict):
+                continue
+            if "vars" in item:
+                vs = item["vars"]
+                if not isinstance(vs, (list, tuple)) or len(vs) != 2:
+                    continue
+                try:
+                    v0, v1 = int(vs[0]), int(vs[1])
+                except (TypeError, ValueError):
+                    continue
+                pairs.append({
+                    "vars": (v0, v1),
+                    "code": str(item.get("code") or f"#{v0}/#{v1}"),
+                    "text": str(item.get("text") or f"Input #{v0}/#{v1} fault"),
+                    "explicit": True,
+                })
+            elif "var" in item:
+                try:
+                    var = int(item["var"])
+                except (TypeError, ValueError):
+                    continue
+                if item.get("normal") is not None:
+                    normal = int(item["normal"])
+                elif item.get("fault") is not None:
+                    normal = 1 - int(item["fault"])
+                else:
+                    normal = None
+                singles.append({
+                    "var": var,
+                    "code": str(item.get("code") or f"#{var}"),
+                    "text": str(item.get("text") or f"Input #{var} fault"),
+                    "normal": normal,
+                })
+    else:
+        # not configured (or false): no alarm texts from inputs. Haas doesn't document the inputs per model and
+        # they differ (a lathe's "low lube" is the hydraulic unit; an NGC doesn't answer #1000-#1063 at all)
+        inputs_enabled = False
+
+    enabled = inputs_enabled or (alarm_macro is not None)
+    return singles, pairs, alarm_macro, alarm_macro_texts, enabled
 
 
 def is_classic_version(version: str | None) -> bool | None:
@@ -181,6 +298,13 @@ class HaasMdcDriver(Driver):
         self._timer_works = False                  # True once #3023 has been seen advancing
         self._last_cycle = None                    # macro #3024 at the previous poll
         self._ended_at = None                      # part timer value when a program end (M30/Reset) was seen
+        (self._alarm_singles, self._alarm_pairs, self._alarm_macro,
+         self._alarm_macro_texts, self._alarm_enabled) = _load_alarm_config(cfg)
+        self._last_exec: ExecState | None = None
+        self._in_alarm = False
+        self._baseline: dict[int, int] = {}
+        self._baseline_done = False
+        self._baseline_confirmed = False
         self._run_prog_ok = None                   # True once #4115 matches Q500 during the current run
         self._fnc_prog = None                      # stale Q500 internal-memory name seen during USB/FNC run
         self.version = None                        # Q101 software version, read once per connection
@@ -202,6 +326,8 @@ class HaasMdcDriver(Driver):
                               f"(Setting 143 must be {port}) ({e})") from e
         self.buf = b""
         self._timer = self._last_cycle = self._ended_at = None
+        self._last_exec = None
+        self._in_alarm = False
         self._timer_works = False
         self._run_prog_ok = None
         self._fnc_prog = None
@@ -393,10 +519,25 @@ class HaasMdcDriver(Driver):
                 cur = None
             elif prog and self._fnc_prog and prog != self._fnc_prog:
                 self._fnc_prog = None
+        self._last_exec = exec_state
+        self._in_alarm = exec_state == ExecState.ALARM
         return Sample(ts=now, online=True, exec_state=exec_state, mode=mode,
                       alarm=exec_state == ExecState.ALARM, main_program=prog, current_program=cur,
                       part_count=self.last["parts"], tool=self.last["tool"], extra=extra,
                       m_stop="M00 / M01" if extra.get("stop") else None)
+
+    def _read_macro(self, var: int) -> float | None:
+        if self.q600 is False or _is_forbidden_macro(var):
+            return None
+        try:
+            a = self.ask(f"Q600 {var}")
+        except QUnknown:
+            self.q600 = False
+            return None
+        self.q600 = True
+        if self.classic is None and len(a) >= 3 and a[1].lstrip("#") == str(var):
+            self.classic = True                    # only a Classic control echoes the variable number
+        return parse_q600(a, var)
 
     def _read_macros(self) -> dict:
         """Macro variables #3023 (present part timer), #3024 (last cycle time), #4115 (last O number) -> floats;
@@ -405,18 +546,109 @@ class HaasMdcDriver(Driver):
         if self.q600 is False:
             return out
         for v in (PART_TIMER, LAST_CYCLE, LAST_O):
-            try:
-                a = self.ask(f"Q600 {v}")
-            except QUnknown:
-                self.q600 = False
+            val = self._read_macro(v)
+            if self.q600 is False:
                 return out
-            self.q600 = True
-            if self.classic is None and len(a) >= 3 and a[1].lstrip("#") == str(v):
-                self.classic = True                # only a Classic control echoes the variable number
-            val = parse_q600(a, v)
             if val is not None:
                 out[v] = val
         return out
+
+    def _capture_baseline(self, upgrade: bool = False) -> None:
+        if self.q600 is False or not (self._alarm_singles or self._alarm_pairs):
+            return
+        single_vars = [e["var"] for e in self._alarm_singles if e["normal"] is None]
+        pair_entries = [e for e in self._alarm_pairs if not e["explicit"]]
+        need: list[int] = []
+        seen: set[int] = set()
+        for v in single_vars:
+            if v not in seen:
+                need.append(v)
+                seen.add(v)
+        for e in pair_entries:
+            for v in e["vars"]:
+                if v not in seen:
+                    need.append(v)
+                    seen.add(v)
+        if not need:
+            return
+        vals: dict[int, int | None] = {}
+        for v in need:
+            vals[v] = _to_bit(self._read_macro(v))
+            if self.q600 is False:
+                return
+        single_set = set(single_vars)
+        for v in single_set:
+            bit = vals.get(v)
+            if bit is not None:
+                self._baseline[v] = bit
+        for e in pair_entries:
+            v0, v1 = e["vars"]
+            b0, b1 = vals.get(v0), vals.get(v1)
+            if b0 is not None and b1 is not None:
+                if not upgrade or b0 != b1:
+                    self._baseline[v0] = b0
+                    self._baseline[v1] = b1
+
+    def read_alarms(self) -> list[dict] | None:
+        """Infer active hardware alarms on ALARM ON from discrete inputs (#1000-#1063) and optional alarm_macro.
+        Display only: never changes states or cycles."""
+        if not self._alarm_enabled:
+            return None
+        if self.sock is None or self._last_exec is None:
+            return None
+        if not self._in_alarm:
+            if not self._baseline_done and self._last_exec in (ExecState.IDLE, ExecState.RUNNING):
+                self._capture_baseline(upgrade=False)
+                self._baseline_done = True
+                if self._last_exec == ExecState.RUNNING:
+                    self._baseline_confirmed = True
+            elif not self._baseline_confirmed and self._last_exec == ExecState.RUNNING:
+                self._capture_baseline(upgrade=True)
+                self._baseline_confirmed = True
+            return []
+
+        alarms: list[dict] = []
+        if self._alarm_macro is not None and self.q600 is not False:
+            val = self._read_macro(self._alarm_macro)
+            if val is not None and val != 0:
+                code_str = str(int(val)) if val == int(val) else f"{val:g}"
+                text = self._alarm_macro_texts.get(code_str) or f"Programmed macro alarm (#{self._alarm_macro})"
+                alarms.append({"code": code_str, "text": text})
+        seen_bits: dict[int, int | None] = {}
+        if self.q600 is not False:
+
+            def read_bit(var: int) -> int | None:
+                if var not in seen_bits:
+                    seen_bits[var] = _to_bit(self._read_macro(var))
+                return seen_bits[var]
+
+            for entry in self._alarm_singles:
+                if self.q600 is False:
+                    break
+                normal = entry["normal"] if entry["normal"] is not None else self._baseline.get(entry["var"])
+                if normal is None:
+                    continue
+                bit = read_bit(entry["var"])
+                if bit is not None and bit != normal:
+                    alarms.append({"code": entry["code"], "text": entry["text"]})
+            for entry in self._alarm_pairs:
+                if self.q600 is False:
+                    break
+                v0, v1 = entry["vars"]
+                if not entry["explicit"]:
+                    if v0 not in self._baseline or v1 not in self._baseline or self._baseline[v0] == self._baseline[v1]:
+                        continue
+                b0 = read_bit(v0)
+                if self.q600 is False:
+                    break
+                b1 = read_bit(v1)
+                if b0 is not None and b1 is not None and b0 == b1:
+                    alarms.append({"code": entry["code"], "text": entry["text"]})
+        if not alarms:
+            if self._alarm_macro is None and not any(b is not None for b in seen_bits.values()):
+                return None                        # nothing readable (e.g. an NGC): behave as without this feature
+            alarms.append({"code": "ALARM", "text": "Alarm (no text available)"})
+        return alarms
 
     # ---- --probe -----------------------------------------------------------------------------------------
     def probe(self, out) -> None:
@@ -441,16 +673,46 @@ class HaasMdcDriver(Driver):
                 out.append("monitor reads: " + repr(self.read()))
             except DriverError as e:
                 out.append(f"read failed: {e}")
+            if self.q600 is not False:
+                out.append("discrete inputs (#1000-#1031, Diagnostics INPUTS 1):")
+                any_in = False
+                for v in PROBE_INPUT_RANGE:
+                    try:
+                        a = self.ask(f"Q600 {v}")
+                    except QUnknown:
+                        if self.q600 is True:
+                            continue
+                        self.q600 = False
+                        out.append("   Q600 not supported by this control")
+                        break
+                    except DriverError as e:
+                        out.append(f"   #{v}: {e}")
+                        break
+                    self.q600 = True
+                    bit = _to_bit(parse_q600(a, v))
+                    if bit is not None:
+                        any_in = True
+                        hint = PROBE_INPUT_HINTS.get(v)
+                        out.append(f"   #{v} (IN {v - 1000:2d}) = {bit}" + (f"  [{hint}]" if hint else ""))
+                if self.q600 is not False and not any_in:
+                    out.append("   (none readable)")
+                if self._alarm_macro is not None and self.q600 is not False:
+                    val = self._read_macro(self._alarm_macro)
+                    out.append(f"   alarm_macro #{self._alarm_macro}: {val}")
             out.append("samples for 30 s (start/stop a program, feed hold, open the door to see the status words):")
             last = None
             for _ in range(15):
                 try:
                     raw = ", ".join(self.ask("Q500"))
                     s = self.read()
-                    key = (raw, s.mode, s.tool)
+                    al = self.read_alarms() if self._alarm_enabled else None
+                    al_str = (", ".join(f"{a['code']} {a['text']}" for a in al)
+                              if s.exec_state == ExecState.ALARM and al else "")
+                    key = (raw, s.mode, s.tool, al_str)
                     if key != last:
+                        suffix = f" alarms=[{al_str}]" if al_str else ""
                         out.append(f"  {time.strftime('%H:%M:%S')} Q500 = {raw} -> {s.exec_state.value} "
-                                   f"{s.mode.value} tool={s.tool}")
+                                   f"{s.mode.value} tool={s.tool}{suffix}")
                         last = key
                 except DriverError as e:
                     out.append(f"  read failed: {e}")

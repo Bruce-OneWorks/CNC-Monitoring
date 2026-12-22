@@ -595,3 +595,304 @@ def test_classic_detected_from_q101(monkeypatch):
         d.close()
     finally:
         f.close()
+
+
+def _classic_inputs(overrides=None):
+    """Healthy Classic Mill discrete inputs with mixed NC (normal=1) and NO (normal=0) polarity."""
+    vals = {
+        3023: 0.0, 3024: 30.0, 4115: 1234.0,   # polling macros supported on this control
+        1000: 1, 1001: 0,      # TC in/out (complementary)
+        1007: 1,               # E-stop (NC: 1 = healthy, 0 = pressed)
+        1008: 1,               # Door safety switch (NC: 1 = closed, 0 = open)
+        1010: 0,               # Over voltage (NO: 0 = healthy, 1 = fault)
+        1011: 0,               # Low air pressure (NO: 0 = healthy, 1 = fault)
+        1012: 0,               # Low lube pressure (NO: 0 = healthy, 1 = fault)
+        1013: 0,               # Regen overheat (NO: 0 = healthy, 1 = fault)
+        1014: 0, 1015: 1,      # Drawbar open/closed (complementary)
+        1028: 0,               # Ground fault (NO: 0 = healthy, 1 = fault)
+        1031: 0,               # Conveyor overcurrent (NO: 0 = healthy, 1 = fault)
+    }
+    if overrides:
+        vals.update(overrides)
+    return {f"Q600 {k}": f"MACRO, {k}, {float(v):.6f}" for k, v in vals.items()}
+
+
+def test_classic_alarm_discrete_inputs_auto_baseline():
+    from machine_monitor.notify import is_door_open
+    answers = {**BASE, "Q104": "MODE, (MEM)", **_classic_inputs()}
+    f = FakeHaas(answers, classic=True)
+    try:
+        d = drv(f.port, alarm_inputs="classic_mill")
+        d.connect()
+        # Healthy IDLE captures baseline and returns []
+        assert d.read().exec_state == ExecState.IDLE
+        assert d.read_alarms() == []
+        # Confirm baseline on RUNNING with same values
+        f.answers["Q500"] = "STATUS, BUSY"
+        assert d.read().exec_state == ExecState.RUNNING
+        assert d.read_alarms() == []
+        # Steady-state healthy read_alarms() sends ZERO Q600 queries
+        f.asked.clear()
+        assert d.read_alarms() == []
+        assert not any("Q600" in c for c in f.asked)
+
+        # E-stop pressed (NC bit flips 1 -> 0)
+        f.answers["Q500"] = "PROGRAM, O01234, ALARM ON, PARTS, 380"
+        f.answers["Q600 1007"] = "MACRO, 1007, 0.000000"
+        assert d.read().exec_state == ExecState.ALARM
+        assert d.read_alarms() == [{"code": "#1007", "text": "Emergency stop"}]
+
+        # Door open (NC bit flips 1 -> 0) matches notify.is_door_open()
+        f.answers.update(_classic_inputs({1008: 0}))
+        al = d.read_alarms()
+        assert al == [{"code": "#1008", "text": "Door open / safety interlock"}]
+        assert is_door_open(al[0]["text"]) is True
+
+        # Multiple simultaneous faults (NO air + NO lube)
+        f.answers.update(_classic_inputs({1011: 1, 1012: 1}))
+        assert d.read_alarms() == [
+            {"code": "#1011", "text": "Low air pressure"},
+            {"code": "#1012", "text": "Low lube pressure"},
+        ]
+
+        # Tool changer stuck mid-stroke (both 0)
+        f.answers.update(_classic_inputs({1000: 0, 1001: 0}))
+        assert d.read_alarms() == [{"code": "#1000/#1001", "text": "Tool changer fault (in/out switches)"}]
+
+        # Drawbar switch fault (both 0)
+        f.answers.update(_classic_inputs({1014: 0, 1015: 0}))
+        assert d.read_alarms() == [{"code": "#1014/#1015", "text": "Draw bar fault (open/closed switches)"}]
+
+        # Non-input alarm (e.g. servo fault): fallback label
+        f.answers.update(_classic_inputs())
+        assert d.read_alarms() == [{"code": "ALARM", "text": "Alarm (no text available)"}]
+
+        # Cleared back to IDLE
+        f.answers["Q500"] = "PROGRAM, O01234, IDLE, PARTS, 380"
+        assert d.read().exec_state == ExecState.IDLE
+        assert d.read_alarms() == []
+        d.close()
+    finally:
+        f.close()
+
+
+def test_alarm_baseline_upgrades_on_running():
+    """Startup in IDLE with door open (#1008=0), then RUNNING with door closed (#1008=1) upgrades baseline."""
+    f = FakeHaas({**BASE, **_classic_inputs({1008: 0})}, classic=True)
+    try:
+        d = drv(f.port, alarm_inputs="classic_mill")
+        d.connect()
+        assert d.read().exec_state == ExecState.IDLE
+        assert d.read_alarms() == []
+        assert d._baseline[1008] == 0
+
+        f.answers["Q500"] = "STATUS, BUSY"
+        f.answers["Q600 1008"] = "MACRO, 1008, 1.000000"
+        assert d.read().exec_state == ExecState.RUNNING
+        assert d.read_alarms() == []
+        assert d._baseline[1008] == 1
+
+        f.answers["Q500"] = "PROGRAM, O01234, ALARM ON, PARTS, 380"
+        f.answers["Q600 1008"] = "MACRO, 1008, 0.000000"
+        assert d.read().exec_state == ExecState.ALARM
+        assert d.read_alarms() == [{"code": "#1008", "text": "Door open / safety interlock"}]
+        d.close()
+    finally:
+        f.close()
+
+
+def test_non_complementary_pair_does_not_false_trigger():
+    """If #1000=0 and #1001=0 at healthy idle, do not falsely infer a TC fault during an unrelated alarm."""
+    f = FakeHaas({**BASE, **_classic_inputs({1000: 0, 1001: 0})}, classic=True)
+    try:
+        d = drv(f.port, alarm_inputs="classic_mill")
+        d.connect()
+        assert d.read().exec_state == ExecState.IDLE
+        assert d.read_alarms() == []
+
+        f.answers["Q500"] = "PROGRAM, O01234, ALARM ON, PARTS, 380"
+        assert d.read().exec_state == ExecState.ALARM
+        assert d.read_alarms() == [{"code": "ALARM", "text": "Alarm (no text available)"}]
+        d.close()
+    finally:
+        f.close()
+
+
+def test_custom_alarm_inputs_config():
+    """Explicit [[machine.alarm_inputs]] works immediately on ALARM ON without querying default inputs."""
+    answers = {
+        **BASE,
+        "Q500": "PROGRAM, O01234, ALARM ON, PARTS, 380",
+        "Q600 3023": "MACRO, 3023, 0.0",
+        "Q600 3024": "MACRO, 3024, 30.0",
+        "Q600 4115": "MACRO, 4115, 1234.0",
+        "Q600 1020": "MACRO, 1020, 0.0",
+        "Q600 1021": "MACRO, 1021, 1.0",
+        "Q600 1032": "MACRO, 1032, 1.0",
+        "Q600 1033": "MACRO, 1033, 1.0",
+    }
+    f = FakeHaas(answers, classic=True)
+    try:
+        d = drv(f.port, alarm_inputs=[
+            {"var": 1020, "normal": 1, "code": "CUSTOM-E", "text": "Custom E-stop"},
+            {"var": 1021, "fault": 1, "text": "Coolant fault"},
+            {"vars": [1032, 1033], "text": "Fixture clamp fault"},
+        ])
+        d.connect()
+        assert d.read().exec_state == ExecState.ALARM
+        f.asked.clear()
+        assert d.read_alarms() == [
+            {"code": "CUSTOM-E", "text": "Custom E-stop"},
+            {"code": "#1021", "text": "Coolant fault"},
+            {"code": "#1032/#1033", "text": "Fixture clamp fault"},
+        ]
+        q600s = [c for c in f.asked if c.startswith("Q600")]
+        assert q600s == ["Q600 1020", "Q600 1021", "Q600 1032", "Q600 1033"]
+        d.close()
+    finally:
+        f.close()
+
+
+def test_alarm_inputs_disabled():
+    f = FakeHaas({**BASE, **_classic_inputs()}, classic=True)
+    try:
+        d = drv(f.port, alarm_inputs=False)
+        d.connect()
+        f.asked.clear()
+        assert d.read().exec_state == ExecState.IDLE
+        assert d.read_alarms() is None
+        f.answers["Q500"] = "PROGRAM, O01234, ALARM ON, PARTS, 380"
+        assert d.read().exec_state == ExecState.ALARM
+        assert d.read_alarms() is None
+        assert not any("Q600 10" in c for c in f.asked)
+        d.close()
+    finally:
+        f.close()
+
+
+def test_alarm_macro_staging_variable():
+    answers = {
+        **BASE,
+        "Q500": "PROGRAM, O01234, ALARM ON, PARTS, 380",
+        "Q600 3023": "MACRO, 3023, 0.0",
+        "Q600 3024": "MACRO, 3024, 30.0",
+        "Q600 4115": "MACRO, 4115, 1234.0",
+        "Q600 520": "MACRO, 520, 1015.000000",
+    }
+    f = FakeHaas(answers, classic=True)
+    try:
+        d = drv(f.port, alarm_inputs=False, alarm_macro=520,
+                alarm_macro_texts={"1015": "Spindle load limit exceeded"})
+        d.connect()
+        assert d.read().exec_state == ExecState.ALARM
+        assert d.read_alarms() == [{"code": "1015", "text": "Spindle load limit exceeded"}]
+
+        f.answers["Q600 520"] = "MACRO, 520, 1099.000000"
+        assert d.read_alarms() == [{"code": "1099", "text": "Programmed macro alarm (#520)"}]
+
+        f.answers["Q600 520"] = "MACRO, 520, 0.000000"
+        assert d.read_alarms() == [{"code": "ALARM", "text": "Alarm (no text available)"}]
+        d.close()
+    finally:
+        f.close()
+
+
+def test_q600_unsupported_alarm_fallback():
+    """Control rejecting Q600 returns [] when healthy and None (no alarm text) on ALARM ON without retrying Q600."""
+    f = FakeHaas(BASE, classic=True)
+    try:
+        d = drv(f.port, alarm_inputs="classic_mill")
+        d.connect()
+        assert d.read().exec_state == ExecState.IDLE
+        assert d.q600 is False
+        f.asked.clear()
+        assert d.read_alarms() == []
+        f.answers["Q500"] = "PROGRAM, O01234, ALARM ON, PARTS, 380"
+        assert d.read().exec_state == ExecState.ALARM
+        assert d.read_alarms() is None                  # nothing readable: as without the feature
+        assert not any("Q600" in c for c in f.asked)
+        d.close()
+    finally:
+        f.close()
+
+
+def test_probe_prints_discrete_inputs(monkeypatch):
+    import urllib.request
+    import machine_monitor.drivers.haas_mdc as mdc
+    monkeypatch.setattr(mdc.time, "sleep", lambda s: None)
+
+    def no_mtc(*a, **kw):
+        raise OSError("refused")
+    monkeypatch.setattr(urllib.request, "urlopen", no_mtc)
+
+    answers = {**BASE, **_classic_inputs(), "Q600 520": "MACRO, 520, 0.000000"}
+    f = FakeHaas(answers, classic=True)
+    try:
+        d = drv(f.port, alarm_macro=520)
+        lines = []
+        d.probe(lines)
+        text = "\n".join(lines)
+        assert "discrete inputs (#1000-#1031" in text
+        assert "#1007 (IN  7) = 1  [Emergency stop]" in text
+        assert "#1008 (IN  8) = 1  [Door open / safety interlock]" in text
+        assert "#1011 (IN 11) = 0  [Low air pressure]" in text
+        assert "alarm_macro #520: 0.0" in text
+    finally:
+        f.close()
+
+
+def test_collector_tracks_haas_inferred_alarms(tmp_path):
+    from machine_monitor.collector import MachineWorker
+    from machine_monitor.store import Store
+    answers = {**BASE, **_classic_inputs()}
+    f = FakeHaas(answers, classic=True)
+    st = Store(str(tmp_path / "t.db"))
+    try:
+        w = MachineWorker({"id": "h1", "control": "haas", "name": "Mini Mill",
+                           "host": "127.0.0.1", "port": f.port, "timeout_s": 2, "alarm_inputs": "classic_mill"}, {}, st)
+        w.driver.connect()
+        w.connected = True
+        s = w.driver.read()
+        w.handle(s)
+        w.poll_alarms(100.0)
+        assert st.alarms("h1", 0, 1e12)["active"] == []
+        assert st.alarms("h1", 0, 1e12)["supported"] is True
+
+        f.answers["Q500"] = "PROGRAM, O01234, ALARM ON, PARTS, 380"
+        f.answers["Q600 1011"] = "MACRO, 1011, 1.000000"
+        w.driver.read()
+        w.poll_alarms(110.0)
+        r = st.alarms("h1", 0, 1e12)
+        assert len(r["active"]) == 1
+        assert (r["active"][0]["code"], r["active"][0]["text"]) == ("#1011", "Low air pressure")
+
+        f.answers["Q500"] = "PROGRAM, O01234, IDLE, PARTS, 380"
+        f.answers["Q600 1011"] = "MACRO, 1011, 0.000000"
+        w.driver.read()
+        w.poll_alarms(140.0)
+        r = st.alarms("h1", 0, 1e12)
+        assert r["active"] == []
+        assert r["summary"][0]["count"] == 1
+        assert r["summary"][0]["total_s"] == pytest.approx(30.0)
+        w.driver.close()
+    finally:
+        st.db.close()
+        f.close()
+
+
+def test_alarm_inputs_off_by_default():
+    """Without alarm_inputs no input is guessed: the inputs differ per Haas model and an NGC doesn't answer them."""
+    f = FakeHaas({**BASE, **_classic_inputs()}, classic=True)
+    try:
+        d = drv(f.port)
+        d.connect()
+        assert d.read().exec_state == ExecState.IDLE
+        f.answers["Q500"] = "PROGRAM, O01234, ALARM ON, PARTS, 380"
+        f.answers["Q600 1007"] = "MACRO, 1007, 0.000000"
+        assert d.read().exec_state == ExecState.ALARM
+        f.asked.clear()
+        assert d.read_alarms() is None
+        assert not any(c.endswith("Q600 1007") for c in f.asked)
+        d.close()
+    finally:
+        f.close()
